@@ -5,20 +5,39 @@ import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { extname, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+const KINDS = ["class", "function"] as const;
+const LANGUAGES = ["ts", "tsx", "js", "jsx", "python", "elixir", "c", "cpp", "rust"] as const;
+const EXTENSION_LANGUAGES: Record<string, Language> = {
+  ".ts": "ts",
+  ".tsx": "tsx",
+  ".js": "js",
+  ".jsx": "jsx",
+  ".py": "python",
+  ".ex": "elixir",
+  ".exs": "elixir",
+  ".c": "c",
+  ".h": "c",
+  ".cc": "cpp",
+  ".cpp": "cpp",
+  ".cxx": "cpp",
+  ".hh": "cpp",
+  ".hpp": "cpp",
+  ".hxx": "cpp",
+  ".rs": "rust",
+};
 
-type AstKind = "class" | "function";
-type Language = "ts" | "tsx" | "js" | "jsx" | "python" | "elixir" | "c" | "cpp" | "rust";
+type AstKind = (typeof KINDS)[number];
+type Language = (typeof LANGUAGES)[number];
+type Rule = Record<string, unknown>;
 type SgMatch = {
   text: string;
-  file: string;
   range?: {
     byteOffset?: { start: number; end: number };
   };
@@ -39,11 +58,11 @@ export default function (pi: ExtensionAPI) {
     ],
     parameters: Type.Object({
       path: Type.String({ description: "File path to edit, relative to cwd unless absolute. A leading @ is ignored." }),
-      kind: StringEnum(["class", "function"] as const),
+      kind: StringEnum(KINDS),
       name: Type.String({ description: "Target name." }),
       replacement: Type.Optional(Type.String({ description: "Whole replacement node. Provide exactly one of replacement or replacement_path." })),
       replacement_path: Type.Optional(Type.String({ description: "Path to a file containing the whole replacement node. Relative paths resolve from cwd. Provide exactly one of replacement or replacement_path." })),
-      language: Type.Optional(StringEnum(["ts", "tsx", "js", "jsx", "python", "elixir", "c", "cpp", "rust"] as const)),
+      language: Type.Optional(StringEnum(LANGUAGES)),
       allowMultiple: Type.Optional(Type.Boolean({ description: "Replace all matches instead of erroring on multiple matches." })),
     }),
 
@@ -51,16 +70,15 @@ export default function (pi: ExtensionAPI) {
       const replacement = await resolveReplacement(params, ctx.cwd);
 
       try {
-        await ensureAstGrep(signal);
-
         const cleanPath = params.path.replace(/^@/, "");
         const absolutePath = resolve(ctx.cwd, cleanPath);
         const language = params.language ?? inferLanguage(cleanPath);
-        validateInput(params.kind, params.name, replacement, language);
+        validateInput(params.kind, params.name, replacement);
+        const rule = buildRule(params.kind, params.name, language);
 
         return await withFileMutationQueue(absolutePath, async () => {
           const source = await readFile(absolutePath, "utf8");
-          const matches = await findMatches(absolutePath, params.kind, params.name, language, signal);
+          const matches = await findMatches(absolutePath, language, rule, signal);
 
           if (matches.length === 0) {
             throw new Error(`No ${params.kind} declaration named ${params.name} found in ${cleanPath}`);
@@ -80,10 +98,11 @@ export default function (pi: ExtensionAPI) {
           const summary = `Replaced ${ranges.length} ${params.kind} declaration${ranges.length === 1 ? "" : "s"} named ${params.name} in ${cleanPath}`;
           return {
             content: [{ type: "text", text: summary }],
-            details: { path: cleanPath, kind: params.kind, name: params.name, replacements: ranges.length, ranges: ranges.reverse() },
+            details: { path: cleanPath, kind: params.kind, name: params.name, replacements: ranges.length },
           };
         });
       } catch (error) {
+        if (params.replacement_path !== undefined) throw error;
         throw new Error(await makeRetryableError(error, replacement));
       }
     },
@@ -130,74 +149,6 @@ function collapseText(text: string) {
   return remaining > 0 ? `${preview}\n... (${remaining} more lines)` : preview;
 }
 
-async function ensureAstGrep(signal?: AbortSignal) {
-  try {
-    await execFileAsync(astGrepExecutable(), ["--version"], { signal });
-  } catch (error: any) {
-    if (error?.code === "ENOENT") throw new Error(`ast-grep executable \`${astGrepExecutable()}\` was not found in PATH`);
-    throw error;
-  }
-}
-
-async function findMatches(path: string, kind: AstKind, name: string, language: Language, signal?: AbortSignal): Promise<SgMatch[]> {
-  if (isJavaScriptLike(language)) {
-    return findJavaScriptLikeMatches(path, kind, name, language, signal);
-  }
-  if (language === "elixir" && kind === "function") {
-    return findElixirFunctionMatches(path, name, signal);
-  }
-  if (language === "cpp" && kind === "function") {
-    return findNamedKindMatches(path, "cpp", "function_definition", name, signal);
-  }
-  if (language === "rust" && kind === "function") {
-    return findNamedKindMatches(path, "rust", "function_item", name, signal);
-  }
-
-  const pattern = getPattern(kind, name, language);
-  const stdout = await runAstGrep(["run", "--json=compact", "--lang", sgLanguage(language), "-p", pattern, path], signal);
-  const trimmed = stdout.trim();
-  if (!trimmed) return [];
-  return JSON.parse(trimmed) as SgMatch[];
-}
-
-async function findElixirFunctionMatches(path: string, name: string, signal?: AbortSignal): Promise<SgMatch[]> {
-  const patterns = [
-    `def ${name}($$$ARGS) do\n  $$$BODY\nend`,
-    `def ${name}($$$ARGS) when $$$GUARD do\n  $$$BODY\nend`,
-  ];
-  const groups = await Promise.all(patterns.map(async (pattern) => {
-    const stdout = await runAstGrep(["run", "--json=compact", "--lang", "elixir", "-p", pattern, path], signal);
-    const trimmed = stdout.trim();
-    return trimmed ? (JSON.parse(trimmed) as SgMatch[]) : [];
-  }));
-  return groups.flat();
-}
-
-async function findJavaScriptLikeMatches(path: string, kind: AstKind, name: string, language: Language, signal?: AbortSignal): Promise<SgMatch[]> {
-  const nodeKinds = kind === "class" ? ["class_declaration", "abstract_class_declaration", "lexical_declaration"] : ["function_declaration", "generator_function_declaration", "lexical_declaration", "method_definition"];
-  const [exports, ...declarationGroups] = await Promise.all([
-    findKindMatches(path, language, "export_statement", signal),
-    ...nodeKinds.map((nodeKind) => findKindMatches(path, language, nodeKind, signal)),
-  ]);
-  const namedExports = exports.filter((match) => jsLikeDeclarationRegex(kind, name).test(match.text));
-  const exportRanges = namedExports.map(getByteRange);
-  const namedDeclarations = declarationGroups.flat().filter((match) => jsLikeDeclarationRegex(kind, name).test(match.text));
-  const unexportedDeclarations = namedDeclarations.filter((match) => !isInsideAnyRange(getByteRange(match), exportRanges));
-  return [...namedExports, ...unexportedDeclarations];
-}
-
-async function findNamedKindMatches(path: string, language: Language, nodeKind: string, name: string, signal?: AbortSignal): Promise<SgMatch[]> {
-  const matches = await findKindMatches(path, language, nodeKind, signal);
-  const declaration = new RegExp(`(?:^|[^A-Za-z_$\\w])${escapeRegExp(name)}\\s*\\(`);
-  return matches.filter((match) => declaration.test(match.text));
-}
-
-async function findKindMatches(path: string, language: Language, nodeKind: string, signal?: AbortSignal): Promise<SgMatch[]> {
-  const stdout = await runAstGrep(["run", "--json=compact", "--lang", sgLanguage(language), "--kind", nodeKind, path], signal);
-  const trimmed = stdout.trim();
-  return trimmed ? (JSON.parse(trimmed) as SgMatch[]) : [];
-}
-
 async function resolveReplacement(params: { replacement?: string; replacement_path?: string }, cwd: string): Promise<string> {
   const hasReplacement = params.replacement !== undefined;
   const hasReplacementPath = params.replacement_path !== undefined;
@@ -208,95 +159,80 @@ async function resolveReplacement(params: { replacement?: string; replacement_pa
   return readFile(resolve(cwd, cleanPath), "utf8");
 }
 
-async function makeRetryableError(error: unknown, replacement: string): Promise<string> {
-  const tempRoot = existsSync("/tmp") ? "/tmp" : tmpdir();
-  const replacementPath = resolve(tempRoot, `ast-replace-${randomUUID().slice(0, 10)}.txt`);
-  await writeFile(replacementPath, replacement, "utf8");
-  const message = error instanceof Error ? error.message : String(error);
-  return `${message}\n\nThe replacement was saved to:\n${replacementPath}\n\nRetry ast_replace with replacement_path set to that file.`;
+function inferLanguage(path: string): Language {
+  const language = EXTENSION_LANGUAGES[extname(path)];
+  if (!language) throw new Error(`Unsupported language; pass language as one of ${LANGUAGES.join(", ")}`);
+  return language;
 }
 
-function validateInput(kind: AstKind, name: string, replacement: string, language: Language) {
+function validateInput(kind: AstKind, name: string, replacement: string) {
   if (!IDENTIFIER.test(name)) throw new Error(`Invalid ${kind} name: ${name}`);
   if (!replacement.trim()) throw new Error("replacement must not be empty");
-  getPattern(kind, name, language);
 }
 
-async function runAstGrep(args: string[], signal?: AbortSignal): Promise<string> {
+// ast-grep rule matching the declaration whose name node is exactly `name`.
+function buildRule(kind: AstKind, name: string, language: Language): Rule {
+  const escaped = escapeRegExp(name);
+  const exact = `^${escaped}$`;
+  const named = (nodeKind: string) => ({ kind: nodeKind, has: { field: "name", regex: exact } });
+
+  switch (language) {
+    case "python":
+      return named(kind === "class" ? "class_definition" : "function_definition");
+    case "rust":
+      return named(kind === "class" ? "struct_item" : "function_item");
+    case "c":
+    case "cpp": {
+      if (kind === "class") {
+        if (language === "c") throw new Error("C does not support class declarations");
+        return { kind: "class_specifier", all: [{ has: { field: "name", regex: exact } }, { has: { field: "body", kind: "field_declaration_list" } }] };
+      }
+      // The function_declarator may sit under pointer/reference declarators; its name may be qualified (Foo::bar).
+      const declarator = { kind: "function_declarator", has: { field: "declarator", regex: `(^|::)${escaped}$` } };
+      return { kind: "function_definition", has: { field: "declarator", any: [declarator, { has: { ...declarator, stopBy: "end" } }] } };
+    }
+    case "elixir": {
+      const callTo = (target: string) => ({ kind: "call", has: { field: "target", regex: target } });
+      const macroCall = (macro: string, argument: Rule) => ({ all: [callTo(`^${macro}$`), { has: { kind: "arguments", has: argument } }] });
+      if (kind === "class") return macroCall("defmodule", { kind: "alias", regex: exact });
+      // def foo do / def foo(args) do / def foo(args) when guard do
+      return macroCall("def", { any: [{ kind: "identifier", regex: exact }, callTo(exact), { kind: "binary_operator", has: { field: "left", ...callTo(exact) } }] });
+    }
+    default: {
+      const boundTo = (valueKinds: string[]) => ({
+        kind: "lexical_declaration",
+        has: { kind: "variable_declarator", all: [{ has: { field: "name", regex: exact } }, { has: { field: "value", any: valueKinds.map((k) => ({ kind: k })) } }] },
+      });
+      const declaration = {
+        any: kind === "class"
+          ? [named("class_declaration"), named("abstract_class_declaration"), boundTo(["class"])]
+          : [named("function_declaration"), named("generator_function_declaration"), named("method_definition"), boundTo(["arrow_function", "function_expression", "generator_function"])],
+      };
+      // Replace the whole export statement when the declaration is exported.
+      return { any: [{ kind: "export_statement", has: declaration }, { ...declaration, not: { inside: { kind: "export_statement" } } }] };
+    }
+  }
+}
+
+async function findMatches(path: string, language: Language, rule: Rule, signal?: AbortSignal): Promise<SgMatch[]> {
+  const inlineRule = JSON.stringify({ id: "ast-replace", language, rule });
   try {
-    const { stdout } = await execFileAsync(astGrepExecutable(), args, {
+    const { stdout } = await execFileAsync("ast-grep", ["scan", "--json=compact", "--inline-rules", inlineRule, path], {
       maxBuffer: 10 * 1024 * 1024,
       signal,
     });
-    return stdout;
+    return JSON.parse(stdout) as SgMatch[];
   } catch (error: any) {
-    if (error?.code === 1 && typeof error.stdout === "string") return error.stdout;
+    if (error?.code === "ENOENT") throw new Error("ast-grep executable `ast-grep` was not found in PATH");
     throw error;
   }
 }
 
-function getPattern(kind: AstKind, name: string, language: Language): string {
-  if (language === "python") {
-    return kind === "class" ? `class ${name}` : `def ${name}`;
-  }
-  if (language === "elixir") {
-    return kind === "class" ? `defmodule ${name} do\n  $$$BODY\nend` : `def ${name}($$$ARGS) do\n  $$$BODY\nend`;
-  }
-  if (language === "c") {
-    if (kind === "class") throw new Error("C does not support class declarations");
-    return `$$$RET ${name}($$$ARGS) { $$$BODY }`;
-  }
-  if (language === "cpp") {
-    return kind === "class" ? `class ${name} { public: $$$BODY }` : `$$$RET ${name}($$$ARGS) { $$$BODY }`;
-  }
-  if (language === "rust") {
-    return kind === "class" ? `struct ${name} { $$$BODY }` : `fn ${name}($$$ARGS) { $$$BODY }`;
-  }
-  return kind === "class" ? `class ${name} $$$BODY` : `function ${name}($$$ARGS) { $$$BODY }`;
-}
-
-function inferLanguage(path: string): Language {
-  if (path.endsWith(".tsx")) return "tsx";
-  if (path.endsWith(".ts")) return "ts";
-  if (path.endsWith(".jsx")) return "jsx";
-  if (path.endsWith(".js")) return "js";
-  if (path.endsWith(".py")) return "python";
-  if (path.endsWith(".ex") || path.endsWith(".exs")) return "elixir";
-  if (path.endsWith(".c") || path.endsWith(".h")) return "c";
-  if (path.endsWith(".cc") || path.endsWith(".cpp") || path.endsWith(".cxx") || path.endsWith(".hh") || path.endsWith(".hpp") || path.endsWith(".hxx")) return "cpp";
-  if (path.endsWith(".rs")) return "rust";
-  throw new Error("Unsupported language; pass language as one of ts, tsx, js, jsx, python, elixir, c, cpp, rust");
-}
-
-function astGrepExecutable(): string {
-  return process.platform === "linux" ? "ast-grep" : "sg";
-}
-
-function isJavaScriptLike(language: Language): boolean {
-  return language === "ts" || language === "tsx" || language === "js" || language === "jsx";
-}
-
-function jsLikeDeclarationRegex(kind: AstKind, name: string): RegExp {
-  const escapedName = escapeRegExp(name);
-  if (kind === "class") {
-    return new RegExp(`(?:\\b(?:abstract\\s+)?class\\s+${escapedName}\\b|\\b${escapedName}\\s*=\\s*class\\b)`);
-  }
-  return new RegExp(`(?:\\b(?:async\\s+)?function\\s*\\*?\\s+${escapedName}\\b|\\b${escapedName}\\s*=\\s*(?:async\\s+)?(?:function\\b|(?:\\([^)]*\\)|[A-Za-z_$][\\w$]*)\\s*=>)|(?:^|\\s)(?:static\\s+|async\\s+|\\*\\s*)*${escapedName}\\s*\\()`);
-}
-
-function isInsideAnyRange(range: { start: number; end: number }, ranges: Array<{ start: number; end: number }>): boolean {
-  return ranges.some((outer) => outer.start <= range.start && range.end <= outer.end);
-}
-
-function sgLanguage(language: Language): string {
-  if (language === "python") return "python";
-  if (language === "elixir") return "elixir";
-  if (language === "c") return "c";
-  if (language === "cpp") return "cpp";
-  if (language === "rust") return "rust";
-  if (language === "tsx") return "tsx";
-  if (language === "jsx") return "jsx";
-  return language;
+async function makeRetryableError(error: unknown, replacement: string): Promise<string> {
+  const replacementPath = resolve(tmpdir(), `ast-replace-${randomUUID().slice(0, 10)}.txt`);
+  await writeFile(replacementPath, replacement, "utf8");
+  const message = error instanceof Error ? error.message : String(error);
+  return `${message}\n\nThe replacement was saved to:\n${replacementPath}\n\nRetry ast_replace with replacement_path set to that file.`;
 }
 
 function getByteRange(match: SgMatch): { start: number; end: number } {
