@@ -20,17 +20,6 @@
     "npm:pi-output-styles"
   ],
   "theme": "catppuccin-latte",
-  "tokenSpeed": {
-    "tpsMedium": 15,
-    "tpsFast": 30,
-    "tpsBlazing": 45,
-    "colorSlow": "#ff4444",
-    "colorMedium": "#ffaa00",
-    "colorFast": "#00ff88",
-    "colorBlazing": "#44ddff",
-    "slidingWindow": 1000,
-    "display": "full"
-  },
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-mono-context\",\"scope\":\"user\"}": "0.1.1",
     "{\"source\":\"npm:pi-mono-btw\",\"scope\":\"user\"}": "1.7.4",
