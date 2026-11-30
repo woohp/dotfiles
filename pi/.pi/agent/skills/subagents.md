@@ -1,6 +1,6 @@
 ---
 name: subagents
-description: Launch, coordinate, inspect, and resume independent Pi workers with the subagent CLI.
+description: Launch, steer, coordinate, inspect, and resume independent Pi workers with the subagent CLI.
 ---
 
 # Subagents
@@ -35,6 +35,7 @@ No run needs to be created or carried between bash calls. Workers are automatica
 * Use `launch-next PREFIX` when numbered names must remain unique across branches or compacted history; use the worker name it prints.
 * Never run two turns against the same worker simultaneously.
 * Consume a worker's current completion before resuming it.
+* Use `subagent steer WORKER` only while a worker is running; for completed turns, consume and use `resume`.
 * Always pass the intended worker names to `wait-any` or `wait-all`; the caller owns the wait set.
 * Prefer `subagent resume WORKER` for follow-ups. Do not look up session IDs manually or use `pi -c`.
 * Launch independent workers before waiting for them.
@@ -48,6 +49,7 @@ No run needs to be created or carried between bash calls. Workers are automatica
 subagent launch WORKER [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
 subagent launch-next PREFIX [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
 subagent resume WORKER [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
+subagent steer WORKER < MESSAGE
 subagent wait-any WORKER...
 subagent wait-all WORKER...
 subagent output WORKER
@@ -144,6 +146,25 @@ subagent wait-all tests design
 Turns run detached from the caller. Killing a wait at any point is safe, so bound long waits with `timeout`, e.g. `timeout 600 subagent wait-any tests design` (exit status 124 means nothing finished in time). The workers continue; check `subagent status` and wait for the same names again. Do not launch replacements merely because a wait timed out.
 
 Completions remain on disk until consumed, so none are missed. If multiple selected workers finish before the next poll, the directory scan does not guarantee chronological order among those already waiting.
+
+## Steering a running worker
+
+To redirect or add instructions to a worker mid-turn, use `steer`:
+
+```bash
+subagent steer reviewer <<'EOF'
+Skip the legacy parser; focus only on src/new_parser.ts.
+EOF
+```
+
+`steer` reads the message from stdin, waits until the running Pi process accepts it, and prints the worker name. If a worker is still starting up (e.g. connecting MCP servers), `steer` waits for startup to finish; bound it with `timeout` (e.g. `timeout 30 subagent steer reviewer <<'EOF' ...`) when needed.
+
+* Delivery follows Pi's steering semantics: the message is queued and delivered after the worker finishes its current assistant turn's tool calls, before the next LLM call—not instantaneously mid-tool.
+* A successful `steer` means the message was handed to Pi's steering queue, not that the worker has already acted on it.
+* `steer` fails if the worker has already finished (or finishes before accepting it); in that case, consume the completion with `wait-any`/`wait-all` and use `resume`.
+* Steering does not increment the turn number or consume completions—keep waiting on the same worker as usual.
+* Sequential `steer` calls from one caller stay in order; concurrent callers have no ordering guarantee within the same second.
+* Steering messages are passed as literal text without prompt-template or slash-command expansion.
 
 ## Follow-up turns
 

@@ -10,6 +10,7 @@ Usage:
   subagent launch WORKER [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
   subagent launch-next PREFIX [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
   subagent resume WORKER [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
+  subagent steer WORKER < MESSAGE
   subagent wait-any WORKER...
   subagent wait-all WORKER...
   subagent output WORKER
@@ -22,6 +23,7 @@ Commands:
   launch       Launch a specifically named worker's initial turn.
   launch-next  Atomically launch the first available PREFIX-N worker.
   resume       Launch a worker's next turn in the background.
+  steer        Queue a steering message for a running worker turn.
   wait-any     Wait for and claim one selected worker completion.
   wait-all     Wait for and claim all selected worker completions.
   output       Print a worker's latest turn output.
@@ -129,6 +131,16 @@ write_pi_options() {
     [ "${#pi_options[@]}" -eq 0 ] || printf '%s\n' "${pi_options[@]}" >"$1/pi-options"
 }
 
+steer_extension_path() {
+    printf '%s/../lib/subagent-steer.ts\n' "$(dirname "$(realpath "$0")")"
+}
+
+require_steer_extension() {
+    local ext_path
+    ext_path="$(steer_extension_path)"
+    [ -f "$ext_path" ] || die "steer extension not found: $ext_path"
+}
+
 start_turn() {
     local turn_dir="$1"
 
@@ -150,14 +162,16 @@ run_turn() {
     local rc
     local option
     local pi_args
+    local steer_ext
     local cancelled=0
     sid="$(cat "$worker_dir/session-id")"
     cwd="$(cat "$worker_dir/cwd")"
+    steer_ext="$(steer_extension_path)"
 
     # cancel signals the whole process group; Pi exits and the runner records it.
     trap 'cancelled=1' TERM
     if cd "$cwd"; then
-        pi_args=(--session-dir "$(cat "$worker_dir/pi-session-dir")")
+        pi_args=(--session-dir "$(cat "$worker_dir/pi-session-dir")" -e "$steer_ext")
         if [ "$turn" = 1 ]; then
             pi_args+=(--session-id "$sid" --name "subagent:$worker")
         else
@@ -169,7 +183,7 @@ run_turn() {
             done <"$turn_dir/pi-options"
         fi
 
-        pi "${pi_args[@]}" -p <"$turn_dir/prompt" >"$turn_dir/output" 2>&1
+        SUBAGENT_STEER_DIR="$turn_dir/steers" pi "${pi_args[@]}" -p <"$turn_dir/prompt" >"$turn_dir/output" 2>&1
         rc=$?
     else
         printf 'Could not enter working directory: %s\n' "$cwd" >"$turn_dir/output"
@@ -221,6 +235,7 @@ launch_worker() {
     cwd="$(absolute_dir "$cwd")" || die "working directory does not exist: $cwd"
     require_command pi
     require_command uuidgen
+    require_steer_extension
 
     local parent_dir
     local worker_dir
@@ -246,7 +261,7 @@ launch_worker() {
     fi
 
     turn_dir="$worker_dir/turns/1"
-    mkdir -p "$turn_dir" || die "cannot initialize worker: $worker"
+    mkdir -p "$turn_dir/steers" || die "cannot initialize worker: $worker"
 
     sid="$(uuidgen | tr '[:upper:]' '[:lower:]')"
 
@@ -273,6 +288,7 @@ resume_worker() {
     done
 
     require_command pi
+    require_steer_extension
 
     local parent_dir
     local worker_dir
@@ -293,12 +309,102 @@ resume_worker() {
     turn=$((previous_turn + 1))
     turn_dir="$worker_dir/turns/$turn"
     mkdir "$turn_dir" || die "cannot create turn $turn for worker: $worker"
+    mkdir "$turn_dir/steers" || die "cannot initialize steer directory for worker: $worker"
     write_pi_options "$turn_dir"
     cat >"$turn_dir/prompt"
     printf '%s\n' "$turn" >"$worker_dir/latest-turn.tmp"
     mv "$worker_dir/latest-turn.tmp" "$worker_dir/latest-turn"
     start_turn "$turn_dir"
     printf '%s\n' "$worker"
+}
+
+read_steer_ack() {
+    cat "$1" 2>/dev/null || cat "$2" 2>/dev/null
+}
+
+steer_worker() {
+    [ "$#" -eq 1 ] || die "usage: $program steer WORKER < MESSAGE"
+
+    local worker="$1"
+    local parent_dir
+    local worker_dir
+    local turn_dir
+    local steers_dir
+    local closed_dir
+    local steer_id
+    local tmp_file
+    local msg_file
+    local ack_file
+    local closed_ack_file
+    local ack_line
+    local ack_status
+    local ack_detail
+    local ticks=0
+
+    require_command uuidgen
+    parent_dir="$(resolve_parent_dir)" || exit $?
+    worker_dir="$(resolve_worker "$parent_dir" "$worker")" || exit $?
+    turn_dir="$(latest_turn_dir "$worker_dir")" || exit $?
+
+    if [ -f "$turn_dir/done" ]; then
+        die "worker's latest turn is already complete; use resume instead: $worker"
+    elif [ -f "$turn_dir/exit" ]; then
+        die "worker's latest turn is already complete; consume it and use resume instead: $worker"
+    elif ! turn_process_alive "$turn_dir"; then
+        die "worker is not running (lost); cancel it first: $worker"
+    fi
+
+    steers_dir="$turn_dir/steers"
+    closed_dir="$turn_dir/steers.closed"
+    if [ ! -d "$steers_dir" ]; then
+        if [ -d "$closed_dir" ]; then
+            die "worker finished before steer was delivered: $worker"
+        fi
+        die "worker turn predates steer support: $worker"
+    fi
+
+    steer_id="$(date +%s)-$(uuidgen | tr '[:upper:]' '[:lower:]')"
+    tmp_file="$turn_dir/.steer-$steer_id.tmp"
+    msg_file="$steers_dir/$steer_id.msg"
+    ack_file="$steers_dir/$steer_id.ack"
+    closed_ack_file="$closed_dir/$steer_id.ack"
+
+    cat >"$tmp_file"
+    if ! grep -q '[^[:space:]]' "$tmp_file"; then
+        rm -f "$tmp_file"
+        die "steer message is empty"
+    fi
+
+    if ! mv "$tmp_file" "$msg_file" 2>/dev/null; then
+        rm -f "$tmp_file"
+        if [ -d "$closed_dir" ] || [ -f "$turn_dir/exit" ] || [ -f "$turn_dir/done" ]; then
+            die "worker finished before steer was delivered: $worker"
+        fi
+        die "cannot enqueue steer for worker: $worker"
+    fi
+
+    while :; do
+        if ack_line="$(read_steer_ack "$ack_file" "$closed_ack_file")"; then
+            break
+        fi
+        if [ ! -d "$steers_dir" ] || [ -f "$turn_dir/exit" ] || [ -f "$turn_dir/done" ] ||
+            { [ $((ticks % 20)) -eq 0 ] && ! turn_process_alive "$turn_dir"; }; then
+            if ack_line="$(read_steer_ack "$ack_file" "$closed_ack_file")"; then
+                break
+            fi
+            die "worker finished before steer was delivered: $worker"
+        fi
+        ticks=$((ticks + 1))
+        sleep 0.05
+    done
+
+    ack_status="${ack_line%%	*}"
+    ack_detail="${ack_line#*	}"
+    case "$ack_status" in
+    ok) printf '%s\n' "$worker" ;;
+    err) die "steer failed for $worker: $ack_detail" ;;
+    *) die "unexpected steer acknowledgement for $worker: $ack_line" ;;
+    esac
 }
 
 selected_turns() {
@@ -540,6 +646,7 @@ main() {
     launch) launch_worker exact "$@" ;;
     launch-next) launch_worker next "$@" ;;
     resume) resume_worker "$@" ;;
+    steer) steer_worker "$@" ;;
     wait-any) wait_any "$@" ;;
     wait-all) wait_all "$@" ;;
     output) worker_output "$@" ;;
