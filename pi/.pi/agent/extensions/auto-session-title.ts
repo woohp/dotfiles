@@ -43,8 +43,10 @@ export default function (pi: ExtensionAPI) {
   pi.on("before_agent_start", (event, ctx) => {
     if (!eligible || pi.getSessionName()) return;
     const messages = firstConversationMessages(ctx);
-    if (messages.length === 0)
+    if (messages.length === 0) {
+      if (event.messageType !== "user") return;
       messages.push({ role: "user", text: event.prompt });
+    }
     void createAndSetTitle(ctx, messages);
   });
 
