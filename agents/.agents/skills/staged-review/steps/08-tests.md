@@ -25,4 +25,3 @@ Then check:
   a contract fixture when independent readers must agree on the same input and output.
 
 If the project has its own test guide or skill, often named in `AGENTS.md`, apply it as well.
-Where the two differ, the project's guide wins.

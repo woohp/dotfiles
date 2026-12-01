@@ -1,7 +1,8 @@
 # Step 2: Existing tools
 
 **Applies when:** the change adds its own logic for parsing, querying, numeric work, validation,
-retries, scheduling, formatting or anything else that a library or tool commonly solves.
+retries, scheduling, formatting or anything else that a library, tool or the repo may already
+provide.
 
 Look for hand-rolled code where an existing tool already does the job well.
 

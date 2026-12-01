@@ -3,9 +3,8 @@
 **Applies when:** the project has written guidance, such as `AGENTS.md`, `CLAUDE.md`, a
 contributing guide or style docs.
 
-Check the change against the rules the project actually wrote down. Cite the guide and quote the
-rule in each finding. Don't invent conventions the project hasn't stated. If an earlier finding
-already covers the issue, add the rule to that finding instead of writing a new one.
+Check the change against the rules in the repo's own guidance files, not your personal ones. Cite
+the guide and quote the rule in each finding. Don't invent conventions the project hasn't stated.
 
 Common areas:
 

@@ -9,9 +9,10 @@ Review the change one lens at a time. Each lens lives in its own file under `ste
 step file only when its step starts, so later lenses don't color earlier ones.
 
 Every agent harness has this skill. When delegating, name `staged-review` and give the review
-scope. For a single step, also give its number and a findings file of its own. Delegated steps
-can run in parallel. Wait for all of them before step 11, which reads every findings file. Don't
-paste the skill's text.
+scope. For a single step, also give its number and a findings file of its own; that subagent does
+the prep, runs that step into the file it was given, and stops. Delegated steps can run in
+parallel. Wait for all of them before step 11, which reads every findings file. Don't paste the
+skill's text.
 
 Review the risks each lens names, including migration safety and security. Record any other bug
 you notice, but leave a general correctness pass to a separate review, for example `/code-review`
@@ -28,16 +29,17 @@ Read the change and its context. Record no findings yet.
   further up.
 - Other open PRs that touch the same files, migrations above all. Two migrations off the same
   revision, or two PRs reworking the same table, conflict.
-- The project's written guidance: `AGENTS.md`, `CLAUDE.md`, a contributing guide, and any skills
-  they name for tests, prose or reviews.
+- The project's written guidance: the repo's own `AGENTS.md`, `CLAUDE.md`, contributing guide,
+  and any skills they name for tests, prose or reviews, not your personal ones. Where a project
+  guide differs from a lens, the project's guide wins.
 
-Then write yourself a few lines on what the PR is for and what behavior it has to keep. Removing
-required behavior is not a simplification.
+Then write a few lines at the top of the findings file on what the PR is for and what behavior it
+has to keep. Removing required behavior is not a simplification.
 
 ## The findings file
 
-Before the first step, create a temp file outside the repo checkout. Every step appends to it,
-and step 11 builds the review from it.
+Before the first step, create a temp file outside the repo checkout, unless you were given one.
+Every step appends to it, and step 11 builds the review from it.
 
 Each finding has:
 
@@ -70,9 +72,11 @@ For steps 1 to 10:
 1. Read the step file.
 2. Check its "Applies when" line. If the change gives it nothing to review, append
    `## Step N: <name>` and `skipped: <reason>` to the findings file, and go to the next step.
-3. Review through that lens only. If you notice an issue another lens covers, record a short note
-   for integration and don't investigate it under this lens.
-4. Append a `## Step N: <name>` section with every finding from this step, or `no findings`.
+3. Review through that lens only. If you notice an issue another lens covers, or another bug,
+   record a short note for integration and don't investigate it under this lens.
+4. Append a `## Step N: <name>` section with every finding from this step, or `no findings`. That's
+   a normal result; don't stretch to fill a section. Also note anything unusual you checked and found
+   fine, where a reader would otherwise wonder.
 5. Write the section before opening the next step file.
 
 ## Output

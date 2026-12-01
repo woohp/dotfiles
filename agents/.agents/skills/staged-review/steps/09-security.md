@@ -11,7 +11,8 @@ external input, secrets, files, or user or client data.
   test fixtures or committed files.
 - **Secrets.** Keys, tokens or connection strings in code, config or fixtures.
 - **Injection.** SQL, shell commands and HTML treat untrusted values as data, through parameters
-  or escaping. Strings built only from constants are fine.
+  or escaping; file paths and server-fetched URLs are constrained against traversal and SSRF.
+  Strings built only from constants are fine.
 
 Apply the project's written data rules too. `AGENTS.md` often states what may never be
 committed or sent where.

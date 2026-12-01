@@ -18,6 +18,3 @@ Newer syntax that the configured version allows is not a violation.
   `pytest.mark.parametrize` or Vitest's `test.each` instead of a loop over cases in one test.
 - **Tool conventions.** Migration helpers versus raw SQL, matching the project's existing
   migrations.
-
-In this step's section, note any unusual choice you verified and why it's fine, so nobody
-re-checks it.

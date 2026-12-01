@@ -4,7 +4,7 @@
 
 Read the findings from disk, every file if steps ran in separate subagents. They're the record
 of the lenses, so build the list from them, not from memory. If a step's section is missing, run
-that step first.
+that step first. Spot-check findings from subagents against the code.
 
 ## Look at the approach fresh
 
@@ -32,8 +32,8 @@ That leaves three outcomes:
 
 - **Worth switching now.** A request. Lead with the alternative, why it's better, and what it
   replaces. Also flag any finding that needs action whichever approach the author picks and
-  can't wait for the next review. Keep the rest in the findings file, because it may not apply
-  after the switch.
+  can't wait for the next review. Keep the rest in the findings file and give its path, because it
+  may not apply after the switch.
 - **Worth doing, but later.** Something to consider. Describe the alternative as follow-up work
   and when it would be worth doing, then present the full list.
 - **Not worth raising.** Present the full list as usual.
@@ -44,7 +44,8 @@ Unless the approach replaces the review, present every finding from the lenses.
 
 1. **Apply revisions and withdrawals** first.
 2. **Merge duplicates.** A problem that several lenses found becomes one finding. Name the
-   lenses. Fold each cross-lens note into the finding it belongs to.
+   lenses. Fold each cross-lens note into the finding it belongs to; if a note or noticed bug has
+   no matching finding, check it and either report it or list it as omitted with a reason.
 3. **Resolve conflicts.** When two fixes pull in different directions, such as dropping an index
    versus keeping it for speed, choose one and say why in one line. Rejecting a fix doesn't drop
    the problem behind it. Never present two findings that contradict each other.
@@ -53,19 +54,20 @@ Unless the approach replaces the review, present every finding from the lenses.
 5. **List what you omit.** A finding leaves the list only for a good reason: it was withdrawn,
    it didn't survive checking, or a conflict went the other way. List each one with its reason
    in one line, so the reader can overrule it. Merged duplicates count as reported, not omitted.
-6. **Label each finding a request or something to consider.**
-   - **Request:** should change in this PR. It holds the PR up until it's addressed.
-   - **Consider:** for the author to think about, or follow-up work. It doesn't ask for a change
-     in this PR and doesn't hold it up.
-
-   Make something a request only when leaving it costs more than fixing it now: it's hard to
-   change after merge, it's urgent, or the fix is cheap. Everything else is to consider.
-7. **Tag each finding by consequence** and by what the fix will cost if it waits, not by file
+6. **Tag each finding by consequence** and by what the fix will cost if it waits, not by file
    type:
    - **high:** a major risk, or rework that gets costly after merge
    - **medium:** a real but contained cost
    - **low:** a small, concrete cost
    - **nit:** polish
+7. **Label each finding a request or something to consider.**
+   - **Request:** should change in this PR. It holds the PR up until it's addressed.
+   - **Consider:** for the author to think about, or follow-up work. It doesn't ask for a change
+     in this PR and doesn't hold it up.
+
+   Make something a request only when leaving it costs more than fixing it now: it's hard to
+   change after merge, it's urgent, or it's a real issue whose fix is cheap. A `nit` is never a
+   request. Everything else is to consider.
 
 ## Present
 

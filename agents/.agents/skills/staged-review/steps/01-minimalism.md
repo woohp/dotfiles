@@ -15,8 +15,7 @@ it is, and name what it costs.
   types already rule out.
 - **Docs that restate the code.** Prose copies of constraints, signatures or SQL that will drift.
 - **Scope creep.** Cleanup or features unrelated to the PR's purpose.
-- **Tests.** Setup that buries a simple case, assertions about things the code can't do, and
-  production functions that exist only for tests.
+- **Tests.** Setup that buries a simple case, and production functions that exist only for tests.
 
 Before proposing a cut, check which behavior must stay. If a requirement is unclear, say so.
 Prefer the smallest change that keeps behavior and clarity, and don't propose an abstraction that
