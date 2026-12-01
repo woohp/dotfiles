@@ -1,6 +1,6 @@
 ---
 name: subagents
-description: Launch, steer, coordinate, inspect, and resume independent Pi workers with the subagent CLI.
+description: Launch, fork, steer, coordinate, inspect, and resume independent Pi workers with the subagent CLI.
 ---
 
 # Subagents
@@ -25,14 +25,14 @@ worker="$(subagent wait-any reviewer)"
 subagent output "$worker"
 ```
 
-`launch` and `resume` return immediately. Only `wait-any` and `wait-all` block.
+`launch`, `fork`, and `resume` return immediately. Only `wait-any` and `wait-all` block.
 
 No run needs to be created or carried between bash calls. Workers are automatically scoped to the parent agent's `PI_SESSION_ID`.
 
 ## Rules
 
 * Give each worker a unique name within the parent Pi session, using letters, digits, `_`, and `-`. A name cannot be reused.
-* Use `launch-next PREFIX` when numbered names must remain unique across branches or compacted history; use the worker name it prints.
+* Use `launch-next PREFIX` or `fork-next PREFIX` when numbered names must remain unique across branches or compacted history; use the worker name it prints.
 * Never run two turns against the same worker simultaneously.
 * Consume a worker's current completion before resuming it.
 * Use `subagent steer WORKER` only while a worker is running; for completed turns, consume and use `resume`.
@@ -41,13 +41,15 @@ No run needs to be created or carried between bash calls. Workers are automatica
 * Launch independent workers before waiting for them.
 * Do not block while the parent still has useful independent work.
 * Tell resumed workers to reread files that may have changed.
-* Prefer a few substantial workers over many tiny ones. Usually 2–4 is enough.
+* Prefer a few substantial workers over many tiny ones. Usually 2–4 is enough, except when fanning out forked single-pass tasks (such as multi-lens reviews).
 
 ## Commands
 
 ```text
 subagent launch WORKER [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
 subagent launch-next PREFIX [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
+subagent fork WORKER [--from SOURCE_WORKER] [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
+subagent fork-next PREFIX [--from SOURCE_WORKER] [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
 subagent resume WORKER [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
 subagent steer WORKER < MESSAGE
 subagent wait-any WORKER...
@@ -104,7 +106,7 @@ EOF
 
 Model and thinking overrides persist in the worker's Pi session for later turns.
 
-A child does not inherit the parent's conversation. Give it enough context to work independently:
+A launched child does not inherit the parent's conversation. Give it enough context to work independently:
 
 * objective;
 * relevant files or subsystem;
@@ -113,6 +115,22 @@ A child does not inherit the parent's conversation. Give it enough context to wo
 * the result the parent needs.
 
 Point workers at repository files instead of copying large amounts of context.
+
+## Fork
+
+`fork` and `fork-next` snapshot a session synchronously and start a new worker from that snapshot, so the worker inherits the conversation history and prompt cache:
+
+```bash
+subagent fork lens-1 <<'EOF'
+You are a forked worker. Run ONLY step 1 using the prep already in this conversation. Write findings to /tmp/review/step-1.md and stop. Do not fork or launch other workers.
+EOF
+```
+
+* Without `--from`, `fork` snapshots the current Pi session (`PI_SESSION_FILE`) and trims the in-progress assistant tool-call turn so the child starts cleanly without synthetic tool errors.
+* With `--from SOURCE_WORKER`, `fork` snapshots a finished (`completed` or `consumed`) sibling worker and inherits its working directory unless `--cwd` is passed. Prefer launching a clean `prep` worker and forking with `--from prep` when the parent session has large unrelated history or is near compaction, since every turn of every fork re-reads the inherited prefix.
+* Start sibling forks in a single bash call (e.g. a loop) so all forks snapshot the exact same prefix and don't see each other's prompts.
+* Omitting `--model` and keeping the same `--cwd` inherits the parent's model (and preserved thinking blocks), system prompt, and discovered `AGENTS.md` so prefix-cached providers (Anthropic, Vertex) share the prompt cache across forks. Switching `--model` misses the cache and drops inherited thinking blocks; changing `--cwd` can also miss the cache. On OpenAI/Codex, each fork gets a new session ID (`prompt_cache_key`), so turn-1 shard cache hits are not guaranteed.
+* Because a forked child inherits the parent's original instructions and loaded skills, state its narrow role and scope explicitly, tell it where to write output, and tell it to stop without launching or forking further workers. Don't repeat context already in the conversation.
 
 ## Wait for completions
 

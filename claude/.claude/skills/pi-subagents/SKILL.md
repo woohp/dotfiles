@@ -11,4 +11,6 @@ A background wait only notifies you while the Claude Code process is alive. SDK 
 
 A SessionStart hook (`~/.claude/pi-subagent-env.sh`) sets `PI_SESSION_ID` and puts `subagent` on `PATH`. If either is missing, the hook did not run; say so rather than inventing a session ID.
 
+Because Claude Code is not a Pi session, `PI_SESSION_FILE` is unset; use `subagent fork WORKER --from SOURCE_WORKER` (forking a finished Pi worker) rather than bare `subagent fork`.
+
 `subagent` runs the `pi` CLI, which an SDK host's minimal `PATH` can leave out. If it fails with `required command not found: pi`, add pi's directory to `PATH` for that command: `~/.local/bin` on Linux, `/opt/homebrew/bin` on macOS.

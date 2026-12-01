@@ -8,11 +8,20 @@ description: Review a PR or diff one lens at a time (minimalism, existing tools,
 Review the change one lens at a time. Each lens lives in its own file under `steps/`. Open each
 step file only when its step starts, so later lenses don't color earlier ones.
 
-Every agent harness has this skill. When delegating, name `staged-review` and give the review
-scope. For a single step, also give its number and a findings file of its own; that subagent does
-the prep, runs that step into the file it was given, and stops. Delegated steps can run in
-parallel. Wait for all of them before step 11, which reads every findings file. Don't paste the
-skill's text.
+Every agent harness has this skill. When delegating a whole review, name `staged-review` and give
+the review scope. Delegated steps can run in parallel; wait for all of them before step 11, which
+reads the main findings file and every step's findings file. Don't paste the skill's text.
+
+- **If your harness can fork the current session** (for example `subagent fork` in Pi, or native
+  fork in Claude Code): do "Before the first step" once and write the PR brief to the main findings
+  file, then fork all parallel steps in one batch so they snapshot the same prep prefix and prompt
+  cache without seeing each other's prompts. Give each fork its step number and its own findings
+  file, and tell it to skip prep, run only that step, write only to its own findings file, and stop
+  without forking or moving on. Run step 11 in the prep session (resuming it if prep ran in a
+  worker) once all forks finish.
+- **Otherwise:** for a single step, name `staged-review` and give the review scope, the step
+  number, and a findings file of its own; that subagent does the prep, runs that step into the file
+  it was given, and stops.
 
 Review the risks each lens names, including migration safety and security. Record any other bug
 you notice, but leave a general correctness pass to a separate review, for example `/code-review`
@@ -39,7 +48,8 @@ has to keep. Removing required behavior is not a simplification.
 ## The findings file
 
 Before the first step, create a temp file outside the repo checkout, unless you were given one.
-Every step appends to it, and step 11 builds the review from it.
+Every step appends to it (or to its own file when delegated in parallel), and step 11 builds the
+review from all of them.
 
 Each finding has:
 

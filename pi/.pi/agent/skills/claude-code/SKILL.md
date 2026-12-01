@@ -33,5 +33,6 @@ jq -r '.result' claude-run.json
 - Send all three lines as one command so a single call returns the summary and answer. Bash waits for Claude to finish; set a `timeout` only to cap a run.
 - A restricted run can report `success` after a denied tool call; check `permission_denials`.
 - Continue a session with `--resume <session_id>` and a new `-p` prompt.
+- Fork a finished session with `--resume <session_id> --fork-session` and a new `-p` prompt. Run from the same working directory (sessions are stored per project) and keep the same model and flags to preserve the prompt cache; each fork gets its own `session_id`, so parallel forks won't collide.
 
 Permissions are skipped by default, matching this agent's own unrestricted tools. Restrict only when the task calls for it: drop `--dangerously-skip-permissions` and pass `--permission-mode plan` or `--allowedTools`/`--disallowedTools`. Anything that would need approval is denied in `-p` mode.

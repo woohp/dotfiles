@@ -9,6 +9,8 @@ usage() {
 Usage:
   subagent launch WORKER [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
   subagent launch-next PREFIX [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
+  subagent fork WORKER [--from SOURCE_WORKER] [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
+  subagent fork-next PREFIX [--from SOURCE_WORKER] [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
   subagent resume WORKER [--provider NAME] [--model MODEL] [--thinking LEVEL] < PROMPT
   subagent steer WORKER < MESSAGE
   subagent wait-any WORKER...
@@ -22,6 +24,8 @@ Usage:
 Commands:
   launch       Launch a specifically named worker's initial turn.
   launch-next  Atomically launch the first available PREFIX-N worker.
+  fork         Fork the current Pi session (or --from WORKER) into a new worker.
+  fork-next    Atomically fork into the first available PREFIX-N worker.
   resume       Launch a worker's next turn in the background.
   steer        Queue a steering message for a running worker turn.
   wait-any     Wait for and claim one selected worker completion.
@@ -32,7 +36,7 @@ Commands:
   open         Open a worker's Pi session interactively for inspection.
   cancel       Stop a running worker turn and record it as cancelled.
 
-launch and resume return immediately. wait-any and wait-all are the blocking
+launch, fork, and resume return immediately. wait-any and wait-all are the blocking
 commands. Worker names are mandatory for waits so callers explicitly own the
 set of completions they consume.
 
@@ -141,6 +145,33 @@ require_steer_extension() {
     [ -f "$ext_path" ] || die "steer extension not found: $ext_path"
 }
 
+fork_helper_path() {
+    printf '%s/../lib/subagent-fork.mjs\n' "$(dirname "$(realpath "$0")")"
+}
+
+require_fork_helper() {
+    local helper_path
+    helper_path="$(fork_helper_path)"
+    [ -f "$helper_path" ] || die "fork helper not found: $helper_path"
+}
+
+resolve_worker_session_file() {
+    local worker_dir="$1"
+    local sid
+    local session_dir
+    local candidate
+    sid="$(cat "$worker_dir/session-id")"
+    session_dir="$(cat "$worker_dir/pi-session-dir")"
+
+    for candidate in "$session_dir"/*"_${sid}.jsonl"; do
+        [ -f "$candidate" ] || continue
+        printf '%s\n' "$candidate"
+        return 0
+    done
+
+    die "session file not found for worker: $(basename "$worker_dir")"
+}
+
 start_turn() {
     local turn_dir="$1"
 
@@ -173,7 +204,11 @@ run_turn() {
     if cd "$cwd"; then
         pi_args=(--session-dir "$(cat "$worker_dir/pi-session-dir")" -e "$steer_ext")
         if [ "$turn" = 1 ]; then
-            pi_args+=(--session-id "$sid" --name "subagent:$worker")
+            if [ -f "$worker_dir/fork-session-file" ]; then
+                pi_args+=(--session "$(cat "$worker_dir/fork-session-file")" --name "subagent:$worker")
+            else
+                pi_args+=(--session-id "$sid" --name "subagent:$worker")
+            fi
         else
             pi_args+=(--session "$sid")
         fi
@@ -205,13 +240,20 @@ turn_process_alive() {
 }
 
 launch_worker() {
-    local allocation="$1"
-    shift
-    [ "$#" -ge 1 ] || die "usage: $program launch WORKER [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL]"
+    local mode="$1"
+    local allocation="$2"
+    shift 2
+    if [ "$mode" = fork ]; then
+        [ "$#" -ge 1 ] || die "usage: $program fork WORKER [--from SOURCE_WORKER] [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL]"
+    else
+        [ "$#" -ge 1 ] || die "usage: $program launch WORKER [--cwd PATH] [--provider NAME] [--model MODEL] [--thinking LEVEL]"
+    fi
 
     local requested_name="$1"
     local worker="$requested_name"
     local cwd="$PWD"
+    local cwd_explicit=0
+    local from_worker=""
     local pi_options=()
     local number=1
     shift
@@ -221,6 +263,12 @@ launch_worker() {
         --cwd)
             [ "$#" -ge 2 ] || die "--cwd requires a path"
             cwd="$2"
+            cwd_explicit=1
+            ;;
+        --from)
+            [ "$mode" = fork ] || die "unknown option: $1"
+            [ "$#" -ge 2 ] && [ -n "$2" ] || die "--from requires a worker name"
+            from_worker="$2"
             ;;
         *) add_pi_option "$@" ;;
         esac
@@ -232,18 +280,50 @@ launch_worker() {
     else
         validate_component "worker name" "$worker"
     fi
-    cwd="$(absolute_dir "$cwd")" || die "working directory does not exist: $cwd"
     require_command pi
     require_command uuidgen
     require_steer_extension
+    if [ "$mode" = fork ]; then
+        require_command node
+        require_fork_helper
+    fi
 
     local parent_dir
     local worker_dir
     local turn_dir
     local pi_session_dir
     local sid
+    local source_worker_dir
+    local source_turn_dir
+    local source_session_file=""
+    local fork_session_file=""
     parent_dir="$(ensure_parent_dir)" || exit $?
     pi_session_dir="$parent_dir/sessions"
+
+    if [ "$mode" = fork ]; then
+        if [ -n "$from_worker" ]; then
+            source_worker_dir="$(resolve_worker "$parent_dir" "$from_worker")" || exit $?
+            source_turn_dir="$(latest_turn_dir "$source_worker_dir")" || exit $?
+            if [ ! -f "$source_turn_dir/exit" ] && [ ! -f "$source_turn_dir/done" ]; then
+                die "source worker is not complete (running or lost): $from_worker"
+            fi
+            source_session_file="$(resolve_worker_session_file "$source_worker_dir")" || exit $?
+            if [ "$cwd_explicit" -eq 0 ]; then
+                cwd="$(cat "$source_worker_dir/cwd")"
+            fi
+        else
+            source_session_file="${PI_SESSION_FILE:-}"
+            [ -n "$source_session_file" ] || die "PI_SESSION_FILE is not set (use --from WORKER when not running inside Pi)"
+            [ -f "$source_session_file" ] || die "PI_SESSION_FILE does not exist: $source_session_file"
+        fi
+    fi
+
+    cwd="$(absolute_dir "$cwd")" || die "working directory does not exist: $cwd"
+    sid="$(uuidgen | tr '[:upper:]' '[:lower:]')"
+
+    if [ "$mode" = fork ]; then
+        fork_session_file="$(node "$(fork_helper_path)" "$source_session_file" "$pi_session_dir" "$sid" "$cwd")" || exit 2
+    fi
 
     if [ "$allocation" = next ]; then
         while :; do
@@ -252,22 +332,31 @@ launch_worker() {
             if mkdir "$worker_dir" 2>/dev/null; then
                 break
             fi
-            [ -e "$worker_dir" ] || die "cannot allocate worker name with prefix: $requested_name"
+            if [ ! -e "$worker_dir" ]; then
+                [ -z "$fork_session_file" ] || rm -f "$fork_session_file"
+                die "cannot allocate worker name with prefix: $requested_name"
+            fi
             number=$((number + 1))
         done
     else
         worker_dir="$parent_dir/workers/$worker"
-        mkdir "$worker_dir" 2>/dev/null || die "worker already exists: $worker"
+        if ! mkdir "$worker_dir" 2>/dev/null; then
+            [ -z "$fork_session_file" ] || rm -f "$fork_session_file"
+            die "worker already exists: $worker"
+        fi
     fi
 
     turn_dir="$worker_dir/turns/1"
-    mkdir -p "$turn_dir/steers" || die "cannot initialize worker: $worker"
-
-    sid="$(uuidgen | tr '[:upper:]' '[:lower:]')"
+    if ! mkdir -p "$turn_dir/steers"; then
+        rm -rf "$worker_dir"
+        [ -z "$fork_session_file" ] || rm -f "$fork_session_file"
+        die "cannot initialize worker: $worker"
+    fi
 
     printf '%s\n' "$sid" >"$worker_dir/session-id"
     printf '%s\n' "$cwd" >"$worker_dir/cwd"
     printf '%s\n' "$pi_session_dir" >"$worker_dir/pi-session-dir"
+    [ -z "$fork_session_file" ] || printf '%s\n' "$fork_session_file" >"$worker_dir/fork-session-file"
     printf '%s\n' 1 >"$worker_dir/latest-turn"
     write_pi_options "$turn_dir"
     cat >"$turn_dir/prompt"
@@ -643,8 +732,10 @@ main() {
     shift
 
     case "$command" in
-    launch) launch_worker exact "$@" ;;
-    launch-next) launch_worker next "$@" ;;
+    launch) launch_worker launch exact "$@" ;;
+    launch-next) launch_worker launch next "$@" ;;
+    fork) launch_worker fork exact "$@" ;;
+    fork-next) launch_worker fork next "$@" ;;
     resume) resume_worker "$@" ;;
     steer) steer_worker "$@" ;;
     wait-any) wait_any "$@" ;;
