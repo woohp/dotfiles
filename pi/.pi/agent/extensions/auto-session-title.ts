@@ -1,11 +1,8 @@
 import { completeSimple } from "@earendil-works/pi-ai/compat";
-import {
-  getAgentDir,
-  type ExtensionAPI,
-  type ExtensionContext,
+import type {
+  ExtensionAPI,
+  ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 
 const MAX_TITLE_LENGTH = 80;
 const TITLE_PROMPT = `Generate a concise title for this coding-agent session based on the user's request.
@@ -24,10 +21,6 @@ type Message = {
   content?: string | Array<{ type?: string; text?: string }>;
 };
 
-type TitleConfig = {
-  model?: string;
-};
-
 type ConversationMessage = {
   role: "user" | "assistant";
   text: string;
@@ -40,7 +33,6 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("session_start", () => {
     eligible = !pi.getSessionName();
-    generating = false;
     sessionActive = true;
   });
 
@@ -49,7 +41,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("before_agent_start", (event, ctx) => {
-    if (!eligible || generating || pi.getSessionName()) return;
+    if (!eligible || pi.getSessionName()) return;
     const messages = firstConversationMessages(ctx);
     if (messages.length === 0)
       messages.push({ role: "user", text: event.prompt });
@@ -87,16 +79,11 @@ export default function (pi: ExtensionAPI) {
     messages: ConversationMessage[],
   ) {
     if (generating) return;
-
-    const sessionId = ctx.sessionManager.getSessionId();
     generating = true;
 
     try {
       const title = await generateTitle(ctx, messages);
-      if (!title) throw new Error("The title model returned no text");
-      if (!sessionActive) return;
-      if (ctx.sessionManager.getSessionId() !== sessionId) return;
-      if (pi.getSessionName()) return;
+      if (!sessionActive || pi.getSessionName()) return;
       pi.setSessionName(title);
     } catch (error) {
       if (sessionActive && ctx.hasUI) {
@@ -116,7 +103,7 @@ export default function (pi: ExtensionAPI) {
     ctx: ExtensionContext,
     messages: ConversationMessage[],
   ) {
-    const configuredModel = await readConfiguredModel();
+    const configuredModel = readConfiguredModel(pi);
     const model = configuredModel
       ? resolveConfiguredModel(ctx, configuredModel)
       : ctx.model;
@@ -203,24 +190,11 @@ function messageText(message: Message): string {
     .join("\n");
 }
 
-async function readConfiguredModel(): Promise<string | undefined> {
-  const settingsPath = join(getAgentDir(), "settings.json");
-  let settings: unknown;
-  try {
-    settings = JSON.parse(await readFile(settingsPath, "utf8"));
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") return undefined;
-    throw new Error(`Could not read ${settingsPath}`);
-  }
-
-  if (!settings || typeof settings !== "object") return undefined;
-  const config = (settings as { autoSessionTitle?: unknown }).autoSessionTitle;
-  if (config === undefined) return undefined;
-  if (!config || typeof config !== "object")
-    throw new Error("autoSessionTitle must be an object");
-
-  const model = (config as TitleConfig).model;
+function readConfiguredModel(pi: ExtensionAPI): string | undefined {
+  const settings = pi.getSettings() as {
+    autoSessionTitle?: { model?: unknown };
+  };
+  const model = settings.autoSessionTitle?.model;
   if (model === undefined) return undefined;
   if (typeof model !== "string" || !model.trim())
     throw new Error("autoSessionTitle.model must be a model string");
@@ -232,9 +206,6 @@ function resolveConfiguredModel(
   configuredModel: string,
 ) {
   const separator = configuredModel.indexOf("/");
-  if (separator < 1 || separator === configuredModel.length - 1) {
-    throw new Error("autoSessionTitle.model must use provider/model-id format");
-  }
   return ctx.modelRegistry.find(
     configuredModel.slice(0, separator),
     configuredModel.slice(separator + 1),
@@ -242,7 +213,7 @@ function resolveConfiguredModel(
 }
 
 function normalizeTitle(value: string): string | undefined {
-  let title = value
+  const title = value
     .replace(/^```(?:text)?\s*/i, "")
     .replace(/\s*```$/, "")
     .replace(/^\s*(?:title\s*:\s*)/i, "")
@@ -251,7 +222,5 @@ function normalizeTitle(value: string): string | undefined {
     .replace(/\s+/g, " ")
     .trim();
   if (!title) return undefined;
-  if (title.length > MAX_TITLE_LENGTH)
-    title = title.slice(0, MAX_TITLE_LENGTH).trimEnd();
-  return title || undefined;
+  return title.slice(0, MAX_TITLE_LENGTH).trimEnd();
 }
