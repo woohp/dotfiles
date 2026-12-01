@@ -11,10 +11,9 @@ type VisibleNode = {
   suffix: string;
 };
 
-type VisibleTreeNode = {
+type VisibleEntry = {
   entry: SessionEntry;
   visible: { kind: string; text: string };
-  children: VisibleTreeNode[];
 };
 
 function summarizeText(text: string, max = 72): string {
@@ -23,71 +22,32 @@ function summarizeText(text: string, max = 72): string {
   return oneLine.length > max ? `${oneLine.slice(0, max - 1)}…` : oneLine;
 }
 
-function getAssistantText(entry: SessionEntry): string | undefined {
-  if (entry.type !== "message" || entry.message.role !== "assistant") return undefined;
-  const content = Array.isArray(entry.message.content) ? entry.message.content : [];
-  const text = content
-    .filter((part): part is { type: "text"; text: string } => part?.type === "text" && typeof part.text === "string")
-    .map((part) => part.text)
-    .join(" ")
-    .trim();
-
-  return text || undefined;
-}
-
 function getVisibleText(entry: SessionEntry): { kind: string; text: string } | undefined {
   if (entry.type === "message") {
-    if (entry.message.role === "toolResult" || entry.message.role === "bashExecution") return undefined;
-
-    if (entry.message.role === "user") {
-      const text = typeof entry.message.content === "string"
-        ? entry.message.content
-        : entry.message.content
-            .filter((part): part is { type: "text"; text: string } => part?.type === "text" && typeof part.text === "string")
-            .map((part) => part.text)
-            .join(" ");
-      return { kind: "user", text: text || "(empty)" };
-    }
-
+    if (entry.message.role === "user") return { kind: "user", text: textOf(entry.message.content) };
     if (entry.message.role === "assistant") {
-      const text = getAssistantText(entry);
+      const text = textOf(entry.message.content).trim();
       return text ? { kind: "assistant", text } : undefined;
     }
-
-    if (entry.message.role === "branchSummary") {
-      return { kind: "summary", text: entry.message.summary };
-    }
-
-    if (entry.message.role === "custom") {
-      if (!entry.message.display) return undefined;
-      const text = typeof entry.message.content === "string"
-        ? entry.message.content
-        : entry.message.content
-            .filter((part): part is { type: "text"; text: string } => part?.type === "text" && typeof part.text === "string")
-            .map((part) => part.text)
-            .join(" ");
-      return text ? { kind: "custom", text } : undefined;
-    }
-
     return undefined;
   }
 
-  if (entry.type === "branch_summary") {
-    return { kind: "summary", text: entry.summary };
-  }
+  if (entry.type === "branch_summary") return { kind: "summary", text: entry.summary };
 
-  if (entry.type === "custom_message") {
-    if (!entry.display) return undefined;
-    const text = typeof entry.content === "string"
-      ? entry.content
-      : entry.content
-          .filter((part): part is { type: "text"; text: string } => part?.type === "text" && typeof part.text === "string")
-          .map((part) => part.text)
-          .join(" ");
+  if (entry.type === "custom_message" && entry.display) {
+    const text = textOf(entry.content);
     return text ? { kind: "custom", text } : undefined;
   }
 
   return undefined;
+}
+
+function textOf(content: string | readonly { type: string; text?: string }[]): string {
+  if (typeof content === "string") return content;
+  return content
+    .filter((part): part is { type: "text"; text: string } => part.type === "text")
+    .map((part) => part.text)
+    .join(" ");
 }
 
 function getInitialSelectedId(ctx: ExtensionCommandContext, nodes: VisibleNode[]): string | undefined {
@@ -97,77 +57,37 @@ function getInitialSelectedId(ctx: ExtensionCommandContext, nodes: VisibleNode[]
   while (currentId) {
     if (visibleIds.has(currentId)) return currentId;
     const entry = ctx.sessionManager.getEntry(currentId);
-    currentId = entry?.parentId ?? undefined;
+    currentId = entry?.parentId ?? null;
   }
 
   return nodes[0]?.id;
 }
 
 function buildVisibleNodes(ctx: ExtensionCommandContext): VisibleNode[] {
-  const entries = ctx.sessionManager.getEntries();
-  const childrenByParent = new Map<string | null, SessionEntry[]>();
+  // Entries are append-only, so a parent is always seen before its children.
+  const nearestVisible = new Map<string, string | null>(); // entry id -> itself if visible, else nearest visible ancestor
+  const childrenByParent = new Map<string | null, VisibleEntry[]>();
 
-  for (const entry of entries) {
-    const key = entry.parentId ?? null;
-    const siblings = childrenByParent.get(key) ?? [];
-    siblings.push(entry);
-    childrenByParent.set(key, siblings);
-  }
+  for (const entry of ctx.sessionManager.getEntries()) {
+    const parentId = entry.parentId ? (nearestVisible.get(entry.parentId) ?? null) : null;
+    const visible = getVisibleText(entry);
+    nearestVisible.set(entry.id, visible ? entry.id : parentId);
+    if (!visible) continue;
 
-  function collectVisibleChildren(parentId: string | null): VisibleTreeNode[] {
-    const result: VisibleTreeNode[] = [];
-    type Frame = {
-      children: SessionEntry[];
-      index: number;
-      result: VisibleTreeNode[];
-      entry?: SessionEntry;
-      parentResult?: VisibleTreeNode[];
-    };
-
-    const stack: Frame[] = [{
-      children: childrenByParent.get(parentId) ?? [],
-      index: 0,
-      result,
-    }];
-
-    while (stack.length > 0) {
-      const frame = stack[stack.length - 1];
-
-      if (frame.index < frame.children.length) {
-        const entry = frame.children[frame.index++];
-        stack.push({
-          children: childrenByParent.get(entry.id) ?? [],
-          index: 0,
-          result: [],
-          entry,
-          parentResult: frame.result,
-        });
-        continue;
-      }
-
-      stack.pop();
-      if (!frame.entry || !frame.parentResult) continue;
-
-      const visible = getVisibleText(frame.entry);
-      if (visible) {
-        frame.parentResult.push({ entry: frame.entry, visible, children: frame.result });
-      } else {
-        for (const child of frame.result) frame.parentResult.push(child);
-      }
-    }
-
-    return result;
+    const siblings = childrenByParent.get(parentId) ?? [];
+    siblings.push({ entry, visible });
+    childrenByParent.set(parentId, siblings);
   }
 
   const nodes: VisibleNode[] = [];
   const ancestorHasNext: boolean[] = [];
   type FlattenFrame = {
-    items: VisibleTreeNode[];
+    items: VisibleEntry[];
     index: number;
     ancestorsDepth: number;
   };
   const stack: FlattenFrame[] = [{
-    items: collectVisibleChildren(null),
+    items: childrenByParent.get(null) ?? [],
     index: 0,
     ancestorsDepth: 0,
   }];
@@ -200,7 +120,7 @@ function buildVisibleNodes(ctx: ExtensionCommandContext): VisibleNode[] {
 
     ancestorHasNext[frame.ancestorsDepth] = branching && !isLast;
     stack.push({
-      items: item.children,
+      items: childrenByParent.get(item.entry.id) ?? [],
       index: 0,
       ancestorsDepth: branching ? frame.ancestorsDepth + 1 : frame.ancestorsDepth,
     });
@@ -225,6 +145,7 @@ export default function (pi: ExtensionAPI) {
       const selectedId = await ctx.ui.custom<string | null>((tui, theme, _kb, done) => {
         let index = Math.max(0, nodes.findIndex((node) => node.id === initialSelectedId));
         let query = "";
+        let filtered = nodes;
         let cachedWidth = 0;
         let cachedLines: string[] | undefined;
 
@@ -235,20 +156,17 @@ export default function (pi: ExtensionAPI) {
           return theme.fg("muted", text);
         };
 
-        const getFilteredNodes = () => {
+        function setQuery(next: string) {
+          query = next;
           const needle = query.trim().toLowerCase();
-          if (!needle) return nodes;
-          return nodes.filter((node) => `${node.kind} ${node.text} ${node.suffix}`.toLowerCase().includes(needle));
-        };
-
-        const clampIndex = () => {
-          const filtered = getFilteredNodes();
-          index = filtered.length === 0 ? 0 : Math.min(index, filtered.length - 1);
-          return filtered;
-        };
+          filtered = needle
+            ? nodes.filter((node) => `${node.kind} ${node.text} ${node.suffix}`.toLowerCase().includes(needle))
+            : nodes;
+          index = 0;
+          refresh();
+        }
 
         function refresh() {
-          clampIndex();
           cachedLines = undefined;
           tui.requestRender();
         }
@@ -257,7 +175,6 @@ export default function (pi: ExtensionAPI) {
           if (cachedLines && cachedWidth === width) return cachedLines;
           cachedWidth = width;
 
-          const filtered = clampIndex();
           const lines: string[] = [];
           const border = theme.fg("accent", "─".repeat(Math.max(0, width)));
           const bodyHeight = Math.max(5, Math.min(filtered.length || 1, 18));
@@ -267,7 +184,7 @@ export default function (pi: ExtensionAPI) {
           lines.push(border);
           lines.push(truncateToWidth(` ${theme.fg("accent", theme.bold("Session Tree Lite"))}`, width));
           lines.push(truncateToWidth(` ${theme.fg("dim", "↑/↓: move • Enter: select • Esc: cancel")}`, width));
-          lines.push(truncateToWidth(` ${theme.fg("muted", "Type to search:")} ${query ? theme.fg("text", query) : theme.fg("dim", "")}`, width));
+          lines.push(truncateToWidth(` ${theme.fg("muted", "Type to search:")} ${theme.fg("text", query)}`, width));
           lines.push(border);
           lines.push("");
 
@@ -287,7 +204,6 @@ export default function (pi: ExtensionAPI) {
           }
 
           lines.push("");
-          lines.push(truncateToWidth(theme.fg("dim", "Type to filter • Backspace to delete • ↑↓ navigate"), width));
           lines.push(border);
 
           cachedLines = lines;
@@ -295,8 +211,6 @@ export default function (pi: ExtensionAPI) {
         }
 
         function handleInput(data: string) {
-          const filtered = clampIndex();
-
           if (matchesKey(data, Key.up)) {
             index = Math.max(0, index - 1);
             refresh();
@@ -312,8 +226,7 @@ export default function (pi: ExtensionAPI) {
             return;
           }
           if (matchesKey(data, Key.backspace)) {
-            query = query.slice(0, -1);
-            refresh();
+            setQuery(query.slice(0, -1));
             return;
           }
           if (matchesKey(data, Key.escape)) {
@@ -321,9 +234,7 @@ export default function (pi: ExtensionAPI) {
             return;
           }
           if (data.length === 1 && data >= " ") {
-            query += data;
-            index = 0;
-            refresh();
+            setQuery(query + data);
           }
         }
 
