@@ -1,34 +1,16 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { withFileMutationQueue } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-import { Type } from "typebox";
+import { type Static, Type } from "typebox";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
-type RegexEditParams = {
-    path: string;
-    pattern: string;
-    flags?: string;
-    start_line?: number;
-    end_line?: number;
-    occurrence?: number;
-    all?: boolean;
-    content?: string;
-    content_path?: string;
-    dry_run?: boolean;
-};
+type RegexEditParams = Static<typeof parameters>;
 
-type Match = {
-    from: number;
-    to: number;
-    line: number;
-    matched: string;
-    captures: Array<string | undefined>;
-    groups?: Record<string, string | undefined>;
-};
+type Match = { from: number; to: number };
 
 export default function (pi: ExtensionAPI) {
     pi.registerTool({
@@ -46,62 +28,7 @@ export default function (pi: ExtensionAPI) {
             "regex_edit examples: ^prefix.*$ with m replaces a line; \\bfoo\\b with all replaces words; START[\\s\\S]*?END replaces a block; (?=anchor) inserts; (\\w+)-(\\d+) with $2:$1 reorders.",
             "Use AST-aware tools instead of regex_edit for structural or arbitrarily nested code.",
         ],
-        parameters: Type.Object({
-            path: Type.String({
-                description:
-                    "File path, relative to cwd unless absolute. A leading @ is ignored.",
-            }),
-            pattern: Type.String({
-                description:
-                    "JavaScript regex source. JSON-escape backslashes (use \\\\s for regex \\s).",
-            }),
-            flags: Type.Optional(
-                Type.String({
-                    description:
-                        "JavaScript flags: i, m, s, u, v. Use all instead of g; y and d are unsupported.",
-                }),
-            ),
-            start_line: Type.Optional(
-                Type.Number({
-                    description:
-                        "First 1-indexed line where a match may begin.",
-                }),
-            ),
-            end_line: Type.Optional(
-                Type.Number({
-                    description: "Last 1-indexed line where a match may begin.",
-                }),
-            ),
-            occurrence: Type.Optional(
-                Type.Number({
-                    description:
-                        "Replace this 1-indexed match. Cannot combine with all.",
-                }),
-            ),
-            all: Type.Optional(
-                Type.Boolean({
-                    description:
-                        "Replace all non-overlapping matches. Cannot combine with occurrence.",
-                }),
-            ),
-            content: Type.Optional(
-                Type.String({
-                    description:
-                        "JavaScript replacement template ($1, $<name>, $&, $`, $', $$). Empty content deletes. Provide exactly one of content or content_path.",
-                }),
-            ),
-            content_path: Type.Optional(
-                Type.String({
-                    description:
-                        "File containing the replacement template, relative to cwd. Provide exactly one of content or content_path.",
-                }),
-            ),
-            dry_run: Type.Optional(
-                Type.Boolean({
-                    description: "Report changes without writing the file.",
-                }),
-            ),
-        }),
+        parameters,
 
         async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
             validateParams(params);
@@ -117,6 +44,7 @@ export default function (pi: ExtensionAPI) {
                     const { next, replacementChars } = applyMatches(
                         source,
                         matches,
+                        params,
                         content,
                     );
                     const replacedChars = matches.reduce(
@@ -142,11 +70,6 @@ export default function (pi: ExtensionAPI) {
                             match_count: matches.length,
                             replaced_chars: replacedChars,
                             replacement_chars: replacementChars,
-                            previews: matches.slice(0, 3).map((match) => ({
-                                line: match.line,
-                                ...makePreview(source, match.from, match.to),
-                            })),
-                            previews_truncated: matches.length > 3,
                         },
                     };
                 });
@@ -181,6 +104,62 @@ export default function (pi: ExtensionAPI) {
         },
     });
 }
+
+const parameters = Type.Object({
+    path: Type.String({
+        description:
+            "File path, relative to cwd unless absolute. A leading @ is ignored.",
+    }),
+    pattern: Type.String({
+        description:
+            "JavaScript regex source. JSON-escape backslashes (use \\\\s for regex \\s).",
+    }),
+    flags: Type.Optional(
+        Type.String({
+            description:
+                "JavaScript flags: i, m, s, u, v. Use all instead of g; y and d are unsupported.",
+        }),
+    ),
+    start_line: Type.Optional(
+        Type.Number({
+            description: "First 1-indexed line where a match may begin.",
+        }),
+    ),
+    end_line: Type.Optional(
+        Type.Number({
+            description: "Last 1-indexed line where a match may begin.",
+        }),
+    ),
+    occurrence: Type.Optional(
+        Type.Number({
+            description:
+                "Replace this 1-indexed match. Cannot combine with all.",
+        }),
+    ),
+    all: Type.Optional(
+        Type.Boolean({
+            description:
+                "Replace all non-overlapping matches. Cannot combine with occurrence.",
+        }),
+    ),
+    content: Type.Optional(
+        Type.String({
+            description:
+                "JavaScript replacement template ($1, $<name>, $&, $`, $', $$). Empty content deletes. Provide exactly one of content or content_path.",
+        }),
+    ),
+    content_path: Type.Optional(
+        Type.String({
+            description:
+                "File containing the replacement template, relative to cwd. Provide exactly one of content or content_path.",
+        }),
+    ),
+    dry_run: Type.Optional(
+        Type.Boolean({
+            description: "Report changes without writing the file.",
+        }),
+    ),
+});
 
 function renderScope(args: Record<string, unknown>) {
     const start = typeof args.start_line === "number" ? args.start_line : 1;
@@ -272,25 +251,11 @@ function validatePositiveInteger(name: string, value: number | undefined) {
 }
 
 function validateFlags(flags: string) {
-    const supported = new Set(["i", "m", "s", "u", "v"]);
-    const seen = new Set<string>();
     for (const flag of flags) {
-        if (!supported.has(flag)) {
+        if (!"imsuv".includes(flag)) {
             const hint = flag === "g" ? "; use all: true instead of g" : "";
             throw new Error(`Unsupported regex flag: ${flag}${hint}`);
         }
-        if (seen.has(flag)) throw new Error(`Duplicate regex flag: ${flag}`);
-        seen.add(flag);
-    }
-    if (seen.has("u") && seen.has("v")) {
-        throw new Error("Regex flags u and v cannot be combined");
-    }
-
-    try {
-        new RegExp("", flags);
-    } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        throw new Error(`Invalid regex flags: ${message}`);
     }
 }
 
@@ -302,11 +267,9 @@ function selectMatches(source: string, params: RegexEditParams) {
 
     const matches = findMatches(
         source,
-        params.pattern,
-        params.flags ?? "",
-        lineStarts,
-        startLine,
-        endLine,
+        params,
+        lineStarts[startLine - 1],
+        endLine < lineStarts.length ? lineStarts[endLine] : source.length + 1,
     );
     if (matches.length === 0) {
         throw new Error(
@@ -350,67 +313,47 @@ function validateLineScope(
 
 function findMatches(
     source: string,
-    pattern: string,
-    flags: string,
-    lineStarts: number[],
-    startLine: number,
-    endLine: number,
+    params: RegexEditParams,
+    from: number,
+    to: number,
 ) {
     let regex: RegExp;
     try {
-        regex = new RegExp(pattern, flags + "g");
+        regex = new RegExp(params.pattern, (params.flags ?? "") + "g");
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         throw new Error(`Invalid regular expression: ${message}`);
     }
 
-    const from = lineStarts[startLine - 1];
-    const to = endLine < lineStarts.length
-        ? lineStarts[endLine]
-        : source.length + 1;
-    const matches: Match[] = [];
+    // matchAll starts at lastIndex and steps past zero-width matches by code point.
     regex.lastIndex = from;
-
-    while (true) {
-        const match = regex.exec(source);
-        if (!match || match.index >= to) break;
-
-        matches.push({
-            from: match.index,
-            to: match.index + match[0].length,
-            line: lineOfIndex(lineStarts, match.index),
-            matched: match[0],
-            captures: match.slice(1),
-            groups: match.groups ? { ...match.groups } : undefined,
-        });
-
-        if (match[0].length === 0) {
-            if (regex.lastIndex >= source.length) break;
-            regex.lastIndex = advanceStringIndex(
-                source,
-                regex.lastIndex,
-                flags.includes("u") || flags.includes("v"),
-            );
-        }
+    const matches: Match[] = [];
+    for (const match of source.matchAll(regex)) {
+        if (match.index >= to) break;
+        matches.push({ from: match.index, to: match.index + match[0].length });
     }
-
     return matches;
 }
 
-function advanceStringIndex(source: string, index: number, unicode: boolean) {
-    if (!unicode || index + 1 >= source.length) return index + 1;
-    const first = source.charCodeAt(index);
-    if (first < 0xd800 || first > 0xdbff) return index + 1;
-    const second = source.charCodeAt(index + 1);
-    return second >= 0xdc00 && second <= 0xdfff ? index + 2 : index + 1;
-}
-
-function applyMatches(source: string, matches: Match[], content: string) {
+function applyMatches(
+    source: string,
+    matches: Match[],
+    params: RegexEditParams,
+    template: string,
+) {
+    // A sticky regex replaces only the match at lastIndex, expanding $ templates
+    // natively against the whole source; slice that replacement back out.
+    const sticky = new RegExp(params.pattern, (params.flags ?? "") + "y");
     const chunks: string[] = [];
     let offset = 0;
     let replacementChars = 0;
     for (const match of matches) {
-        const replacement = expandReplacement(source, match, content);
+        sticky.lastIndex = match.from;
+        const replaced = sticky[Symbol.replace](source, template);
+        const replacement = replaced.slice(
+            match.from,
+            replaced.length - (source.length - match.to),
+        );
         chunks.push(source.slice(offset, match.from), replacement);
         replacementChars += replacement.length;
         offset = match.to;
@@ -419,104 +362,10 @@ function applyMatches(source: string, matches: Match[], content: string) {
     return { next: chunks.join(""), replacementChars };
 }
 
-function expandReplacement(source: string, match: Match, template: string) {
-    let replacement = "";
-    for (let index = 0; index < template.length; index++) {
-        const char = template[index];
-        if (char !== "$" || index + 1 >= template.length) {
-            replacement += char;
-            continue;
-        }
-
-        const next = template[index + 1];
-        if (next === "$") {
-            replacement += "$";
-            index++;
-        } else if (next === "&") {
-            replacement += match.matched;
-            index++;
-        } else if (next === "`") {
-            replacement += source.slice(0, match.from);
-            index++;
-        } else if (next === "'") {
-            replacement += source.slice(match.to);
-            index++;
-        } else if (next === "<" && match.groups !== undefined) {
-            const close = template.indexOf(">", index + 2);
-            if (close === -1) {
-                replacement += "$";
-            } else {
-                const name = template.slice(index + 2, close);
-                replacement += match.groups[name] ?? "";
-                index = close;
-            }
-        } else if (next >= "0" && next <= "9") {
-            const { capture, consumed } = expandNumericCapture(
-                match.captures,
-                template,
-                index + 1,
-            );
-            if (consumed === 0) {
-                replacement += "$";
-            } else {
-                replacement += capture;
-                index += consumed;
-            }
-        } else {
-            replacement += "$";
-        }
-    }
-    return replacement;
-}
-
-function expandNumericCapture(
-    captures: Array<string | undefined>,
-    template: string,
-    digitIndex: number,
-) {
-    const first = Number(template[digitIndex]);
-    const hasSecond = digitIndex + 1 < template.length &&
-        template[digitIndex + 1] >= "0" && template[digitIndex + 1] <= "9";
-    const twoDigits = hasSecond
-        ? first * 10 + Number(template[digitIndex + 1])
-        : 0;
-
-    if (twoDigits > 0 && twoDigits <= captures.length) {
-        return { capture: captures[twoDigits - 1] ?? "", consumed: 2 };
-    }
-    if (first > 0 && first <= captures.length) {
-        return { capture: captures[first - 1] ?? "", consumed: 1 };
-    }
-    return { capture: "", consumed: 0 };
-}
-
 function getLineStarts(source: string) {
     const starts = [0];
     for (let index = 0; index < source.length; index++) {
         if (source[index] === "\n") starts.push(index + 1);
     }
     return starts;
-}
-
-function lineOfIndex(lineStarts: number[], index: number) {
-    let low = 0;
-    let high = lineStarts.length - 1;
-    while (low <= high) {
-        const mid = Math.floor((low + high) / 2);
-        if (lineStarts[mid] <= index) low = mid + 1;
-        else high = mid - 1;
-    }
-    return high + 1;
-}
-
-function makePreview(source: string, from: number, to: number) {
-    const context = 80;
-    const replaced = source.slice(from, to);
-    return {
-        before: source.slice(Math.max(0, from - context), from),
-        replaced: replaced.length > context * 2
-            ? replaced.slice(0, context * 2) + "…"
-            : replaced,
-        after: source.slice(to, Math.min(source.length, to + context)),
-    };
 }
