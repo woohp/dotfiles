@@ -22,5 +22,6 @@ Look for hand-rolled code where an existing tool already does the job well.
 
 Check that the tool keeps the required behavior on representative input, and name the code or
 failure mode it removes. Weigh the dependency, its maintenance, and its size where bundles have
-limits. Keep simple code when the tool doesn't improve it. Arguments about speed alone belong to
-the performance lens.
+limits. Keep simple code when the tool doesn't improve it. UI primitives belong to the frontend
+lens, and swapping one data or ML library or runtime for another belongs to the data and ML lens.
+Arguments about speed alone belong to the performance lens.

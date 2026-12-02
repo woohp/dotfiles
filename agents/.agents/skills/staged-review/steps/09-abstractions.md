@@ -1,4 +1,4 @@
-# Step 6: Abstractions and class structure
+# Step 9: Abstractions and class structure
 
 **Applies when:** the change adds or changes a class, an interface, a module boundary, or how a
 group of functions shares state.

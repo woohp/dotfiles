@@ -1,7 +1,8 @@
-# Step 7: Performance
+# Step 10: Performance
 
 **Applies when:** always. The database checks apply when the change alters query count, query
-shape, indexes or transaction scope.
+shape, indexes or transaction scope; the frontend checks apply when the change touches UI
+components, pages, layouts, styles or client state.
 
 ## Code
 
@@ -15,8 +16,10 @@ shape, indexes or transaction scope.
 - **Repeated work.** Recompiling, reparsing or refetching inside a loop what could be done once
   before it.
 - **Memory.** Loading a whole file or result set when streaming or batching would do.
-- **I/O.** Sequential network or file calls that could run concurrently, and calls made inside
-  a loop.
+- **I/O.** Sequential network or file calls that could run concurrently, calls made inside a loop,
+  external calls without timeouts, and unclosed streams or connections. Missing timeouts and
+  leaked connections belong here because they fail under load; rank them by that failure, not by
+  speed.
 
 ## Database
 
@@ -30,6 +33,16 @@ shape, indexes or transaction scope.
 - **Transactions.** Held open across network or file I/O.
 
 Migration locks, scans and rewrites belong to the database lens.
+
+## Frontend
+
+- **Waterfalls.** Client requests chained sequentially across renders that could fetch in parallel
+  or start earlier.
+- **Bundle size.** Non-tree-shakeable imports, or server-only code pulled into client bundles,
+  including a client boundary placed higher than it needs to be. Whether a newly added dependency
+  belongs in the repo belongs to the infra, CI and dependencies lens.
+- **Rendering.** Large lists rendered without virtualization, and unstable values or context
+  causing hot-path re-render churn. Don't ask for memoization where rendering is already cheap.
 
 Report the expected data size and how often the path runs. If you don't know them, state your
 assumptions and the point at which the cost would start to matter. Don't flag what only matters

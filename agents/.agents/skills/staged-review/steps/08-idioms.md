@@ -1,4 +1,4 @@
-# Step 5: Language and library idioms
+# Step 8: Language and library idioms
 
 **Applies when:** always, once for each language and major library in the diff.
 
@@ -13,7 +13,8 @@ Newer syntax that the configured version allows is not a violation.
 - **Data access.** Raw SQL against mapped models where the query builder can express the query
   and would give typed results or checked column names. Upserts that swallow every conflict
   without saying which ones they expect.
-- **Logging and telemetry.** Caught errors reported with the error, the way the library intends.
+- **Error handling and logging.** Broad catches that swallow errors or hide bugs, and caught
+  errors reported without the error, against the way the library intends.
 - **Tests.** The framework's own features, for example table-driven cases with
   `pytest.mark.parametrize` or Vitest's `test.each` instead of a loop over cases in one test.
 - **Tool conventions.** Migration helpers versus raw SQL, matching the project's existing

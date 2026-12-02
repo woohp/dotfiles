@@ -1,4 +1,4 @@
-# Step 4: Readability
+# Step 7: Readability
 
 **Applies when:** always.
 

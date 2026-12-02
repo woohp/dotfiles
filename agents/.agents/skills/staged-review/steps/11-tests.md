@@ -1,4 +1,4 @@
-# Step 8: Tests
+# Step 11: Tests
 
 **Applies when:** the change adds or changes tests, or changes behavior.
 
