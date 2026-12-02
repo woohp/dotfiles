@@ -32,7 +32,10 @@ in Claude Code.
 
 Read the change and its context. Record no findings yet.
 
-- The diff, the PR description and any linked ticket.
+- The PR description, any linked ticket and the diff. Scope the diff first, for example with
+  `git diff --stat -M`, instead of reading it blindly. On a large change, read enough to
+  understand the shape and leave detailed hunks to the lenses that need them; note any unread
+  areas in the findings file.
 - The code around each change: callers, callees, and the existing patterns it should follow.
 - The stack. Find the PR's base and any PRs based on its branch, for example with
   `gh pr list --base <head branch>` on GitHub. Something that looks unused here may be used

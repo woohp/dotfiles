@@ -78,7 +78,8 @@ Unless the approach replaces the review, present every finding from the lenses.
   sorted from high to nit. Each finding has its label, tag, location, problem and fix. A
   plausible finding also says what would confirm it.
 - Omitted findings and their reasons.
-- The steps you skipped, and why; collapse irrelevant domain lenses onto one line.
+- The steps you skipped, and why; collapse irrelevant domain lenses onto one line, and note any
+  major parts of the diff that weren't read.
 - What you checked and found fine, where a reader would otherwise wonder.
 
 Don't post to GitHub or change code unless asked.
