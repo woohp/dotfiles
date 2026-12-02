@@ -11,6 +11,8 @@ Look for DOM, styling and client-state slop.
   built at runtime, such as `` `bg-${color}-500` `` in Tailwind, that the compiler won't generate.
 - **Component reuse.** Hand-rolled UI primitives where the project's component library already has
   one.
+- **Routes and URLs.** Page paths that break the app's existing route hierarchy, and shareable
+  view state such as filters, tabs or pagination trapped in local state instead of the URL.
 - **Client state and async.** Derived state synced in effects instead of computed, duplicated
   sources of truth across URL, server cache and local state, out-of-order fetch races or missing
   cleanup on unmount, and missing loading, empty, error or pending states where the interaction
@@ -19,5 +21,6 @@ Look for DOM, styling and client-state slop.
   hydration mismatches from nondeterministic values such as `Date.now()`, random numbers or locale
   in server-rendered output.
 
-Request waterfalls, bundle bloat and hot-path re-renders belong to the performance lens. Skip
-styling choices the design system or linter already allows.
+Request waterfalls, bundle bloat and hot-path re-renders belong to the performance lens, and
+backend HTTP API routes belong to the idioms lens. Skip styling choices the design system or
+linter already allows.
