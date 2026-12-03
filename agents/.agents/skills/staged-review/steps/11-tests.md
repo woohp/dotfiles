@@ -19,7 +19,8 @@ Then check:
   coming back.
 - **Tests to cut.** Tests that restate the code, pad the count, chase exhaustive low-value
   permutations for coverage, or assert things the code can't do. One test for the rule, not one
-  per input class.
+  per input class. Don't cut tests of stored-data boundaries or distinct races just because they
+  look similar.
 - **Granularity.** Tiny tests that repeat the same setup to check one field or closely related
   property each where one cohesive test or table fits better, and kitchen-sink tests that cram
   unrelated behaviors together so a failure hides what broke.
@@ -30,11 +31,13 @@ Then check:
   logic that belongs in a unit test, and heavily mocked unit tests for query or routing glue that
   needs a real integration test.
 - **Assertions.** Assert outcomes, not implementation details. Flag brittle or redundant
-  assertions, weak checks that only assert no error or non-null, and expected values recomputed
-  with the same logic as the code under test.
+  assertions, weak checks that only assert no error or non-null, assertions on return values no
+  caller uses, raw-HTML matches where a selector works, and expected values recomputed with the
+  same logic as the code under test.
 - **Fixtures and isolation.** Smallest reproducible set with deterministic data, not random
-  values, and no reliance on wall-clock sleeps, test order, shared mutable state or live network.
-  Share a contract fixture when independent readers must agree on the same input and output.
+  values, no fixture defaults that hide what a test depends on, and no reliance on wall-clock
+  sleeps, test order, shared mutable state or live network. Share a contract fixture when
+  independent readers must agree on the same input and output.
 
 Test readability belongs to the readability lens, and framework features such as parametrization
 belong to the idioms lens. If the project has its own test guide or skill, often named in

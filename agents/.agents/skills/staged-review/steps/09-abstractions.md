@@ -1,4 +1,4 @@
-# Step 9: Abstractions and class structure
+# Step 9: Abstractions and module boundaries
 
 **Applies when:** the change adds or changes a class, an interface, a module boundary, or how a
 group of functions shares state.
@@ -16,6 +16,14 @@ group of functions shares state.
   example, in Python, an abstract base class versus a `Protocol`.
 - **Alternate constructors.** Keep a factory, such as a `from_row` class method, when it
   centralizes conversion or validation that callers would otherwise repeat.
+- **Wrong layer and grab bags.** Web or UI concerns leaking into domain modules, domain rules in
+  controllers or views, and modules mixing unrelated jobs.
+- **Implicit state machines.** Plain maps or objects with several interacting flags where an
+  explicit state or tagged union belongs.
+- **Knowledge spread and cycles.** The same fact, such as provider names, finish reasons or route
+  shapes, repeated across many modules so one change edits everywhere, and inverted dependency
+  direction or module cycles.
 
-Look at how later PRs in the stack use the code before recommending a change. If the decision
-belongs to a later PR, say so and point at it.
+Only propose a new abstraction when concrete pressure exists now. Look at how later PRs in the
+stack use the code before recommending a change; if the decision belongs to a later PR, say so
+and point at it.
