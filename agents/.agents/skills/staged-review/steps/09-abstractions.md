@@ -1,7 +1,7 @@
 # Step 9: Abstractions and module boundaries
 
-**Applies when:** the change adds or changes a class, an interface, a module boundary, or how a
-group of functions shares state.
+**Applies when:** the change adds or changes a class, an interface, a module boundary, how a group
+of functions shares state, or state or facts that several modules must agree on.
 
 - **Classes without a reason.** Prefer a function when a method needs neither instance state nor
   a class contract.

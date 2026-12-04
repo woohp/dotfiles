@@ -8,13 +8,14 @@ that step first. Spot-check findings from subagents against the code.
 
 ## Look at the approach fresh
 
-If a fresh-perspective worker ran, read its sketch and compare it against the PR's design. Check
-where they materially diverge and whether the PR's extra complexity comes from a real constraint
-or stacked PR the worker didn't know about, or from an avoidable design choice.
+Go back to the PR's goal, its requirements and its stack. If you were starting this work today,
+would you take the same high-level approach: the same data model, the same split between services,
+the same flow?
 
-Otherwise, go back to the PR's goal, its requirements and its stack. If you were starting this
-work today, would you take the same high-level approach: the same data model, the same split
-between services, the same flow?
+If a fresh-perspective worker ran, use its sketch as a second opinion: where it materially
+diverges, decide whether the PR's extra complexity comes from a real constraint or stacked PR the
+worker didn't know about, or from an avoidable design choice. If it didn't finish, rely on your
+own check.
 
 Raise an alternative only if the current design misses a requirement or will cost materially
 more over time. Different names, or a different library that works just as well, don't count.

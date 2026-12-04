@@ -9,8 +9,9 @@ Review the change one lens at a time. Each lens lives in its own file under `ste
 step file only when its step starts, so later lenses don't color earlier ones.
 
 Every agent harness has this skill. When delegating a whole review, name `staged-review` and give
-the review scope. Delegated steps can run in parallel; wait for all of them before step 15, which
-reads the main findings file and every step's findings file. Don't paste the skill's text.
+the review scope. Delegated steps and any fresh-perspective worker can run in parallel; wait for
+all of them before step 15, which reads the main findings file, every step's findings file and any
+fresh-perspective sketch. Don't paste the skill's text.
 
 - **If your harness can fork the current session** (for example `subagent fork` in Pi, or native
   fork in Claude Code): do "Before the first step" once and write the PR brief to the main findings
@@ -23,17 +24,17 @@ reads the main findings file and every step's findings file. Don't paste the ski
 - **Otherwise:** for a single step, name `staged-review` and give the review scope, the step
   number, and a findings file of its own; that subagent does the prep, runs that step into the file
   it was given, and stops.
-- **Fresh perspective (optional, delegated reviews):** when the PR makes nontrivial design
-  choices, such as a new data model, subsystem, flow or major refactor, launch one fresh, unforked
-  subagent in parallel with the lens steps to avoid anchoring on the PR's code. Give it only a
-  solution-free problem brief (goal, required behavior, constraints and non-goals — no PR number,
-  branch name, tables, classes or mechanism from the diff), the base commit ref, and an output
-  file. Tell it to sketch a high-level approach (data model, boundaries, flow and key tradeoffs,
-  about a page, no code) against the base commit only. Keep its exploration tight: read only
-  `AGENTS.md` and the modules directly around the problem area, and never run `gh`, `git diff`,
-  `git status`, `git branch` or `git log` past the base commit. If the working tree has the PR
-  checked out, tell it to read only through git at the base ref (for example `git show <base>:<path>`
-  and `git grep ... <base>`), not working-tree files.
+- **Fresh perspective (optional, needs subagents):** when the PR makes nontrivial design choices,
+  such as a new data model, subsystem, flow or major refactor, launch one fresh, unforked subagent
+  in parallel with the lens steps to avoid anchoring on the PR's code. Don't name `staged-review`
+  to it. Write its solution-free problem brief from the PR description and ticket before reading
+  the diff when they give enough context (frame the underlying problem, constraints and non-goals;
+  omit PR numbers, branch names and mechanisms from the diff). Give it the base commit SHA and a
+  neutral temp output path outside the review findings directory, and record that path in the main
+  findings file. Tell it to sketch a high-level approach (data model, boundaries, flow and key
+  tradeoffs, about a page, no code) strictly against that base commit: read only `AGENTS.md` and
+  the modules directly around the problem area at that commit, and never inspect PRs, branches,
+  working-tree changes, `gh`, `jj`, or git history past that commit.
 
 Review the risks each lens names, including migration safety and security. Record any other bug
 you notice, but leave a general correctness pass to a separate review, for example `/code-review`
@@ -88,7 +89,7 @@ it is.
 6. `steps/06-infra-ci-deps.md` — dependencies, Dockerfiles, CI workflows, IaC, deploys or env config
 7. `steps/07-readability.md` — always
 8. `steps/08-idioms.md` — always
-9. `steps/09-abstractions.md` — classes, interfaces, module boundaries or shared state
+9. `steps/09-abstractions.md` — classes, interfaces, boundaries, shared state or repeated facts
 10. `steps/10-performance.md` — always
 11. `steps/11-tests.md` — tests or behavior changes
 12. `steps/12-security.md` — auth, input, secrets, user data, CI, IaC or Dockerfiles
