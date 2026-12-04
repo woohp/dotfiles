@@ -23,6 +23,17 @@ reads the main findings file and every step's findings file. Don't paste the ski
 - **Otherwise:** for a single step, name `staged-review` and give the review scope, the step
   number, and a findings file of its own; that subagent does the prep, runs that step into the file
   it was given, and stops.
+- **Fresh perspective (optional, delegated reviews):** when the PR makes nontrivial design
+  choices, such as a new data model, subsystem, flow or major refactor, launch one fresh, unforked
+  subagent in parallel with the lens steps to avoid anchoring on the PR's code. Give it only a
+  solution-free problem brief (goal, required behavior, constraints and non-goals — no PR number,
+  branch name, tables, classes or mechanism from the diff), the base commit ref, and an output
+  file. Tell it to sketch a high-level approach (data model, boundaries, flow and key tradeoffs,
+  about a page, no code) against the base commit only. Keep its exploration tight: read only
+  `AGENTS.md` and the modules directly around the problem area, and never run `gh`, `git diff`,
+  `git status`, `git branch` or `git log` past the base commit. If the working tree has the PR
+  checked out, tell it to read only through git at the base ref (for example `git show <base>:<path>`
+  and `git grep ... <base>`), not working-tree files.
 
 Review the risks each lens names, including migration safety and security. Record any other bug
 you notice, but leave a general correctness pass to a separate review, for example `/code-review`
