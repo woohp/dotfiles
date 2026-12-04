@@ -13,11 +13,10 @@ it is, and name what it costs.
   near-identical queries in one file.
 - **Disproportionate handling.** Machinery for a rare local race, defensive clauses for inputs no
   caller supplies, validation of states the types already rule out, or options repeating defaults.
-- **Docs that restate the code.** Prose copies of constraints, signatures or SQL that will drift.
 - **Scope creep.** Cleanup or features unrelated to the PR's purpose.
 - **Tests.** Setup that buries a simple case, and production functions that exist only for tests,
   other than a deliberate pure seam such as a parser tested without its external command.
 
 Before proposing a cut, check which behavior must stay. If a requirement is unclear, say so. Don't
 suggest cosmetic churn that trades clarity for fewer lines, and don't propose an abstraction that
-adds more than it removes.
+adds more than it removes. Bloated docs and comments belong to the docs and comments lens.

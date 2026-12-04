@@ -1,6 +1,6 @@
-# Step 14: Integrate
+# Step 15: Integrate
 
-**Applies when:** always, after step 13.
+**Applies when:** always, after step 14.
 
 Read the findings from disk, every file if steps ran in separate subagents. They're the record
 of the lenses, so build the list from them, not from memory. If a step's section is missing, run

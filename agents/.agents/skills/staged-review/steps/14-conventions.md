@@ -1,4 +1,4 @@
-# Step 13: Project conventions
+# Step 14: Project conventions
 
 **Applies when:** the project has written guidance, such as `AGENTS.md`, `CLAUDE.md`, a
 contributing guide or style docs.

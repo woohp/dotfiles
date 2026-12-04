@@ -9,8 +9,7 @@ Look for code a teammate would have to read twice.
   its name makes a distinct operation clearer, and don't create forwarding layers.
 - **Repeated conditions that mean different things.** For example, three null checks on the same
   variable in a row, each for a different reason.
-- **Awkward returns.** Tuples whose parts overlap, or a docstring that disagrees with what comes
-  back.
+- **Awkward returns.** Tuples whose parts overlap, or return shapes callers have to unpack by position.
 - **Control flow by exception.** Raising only to catch it a few lines down.
 - **Names that mislead.** A flag that is true on failure, a helper named for reads that also
   writes, a boolean parameter whose `False` means the opposite action.
@@ -19,4 +18,5 @@ Look for code a teammate would have to read twice.
 - **Tests that are hard to follow.** Setup, action or expected result that's hard to pick out,
   and fixture names that are hard to tell apart. Which cases to keep belongs to the tests lens.
 
-Skip anything the formatter or linter already enforces.
+Docstring and comment accuracy belongs to the docs and comments lens. Skip anything the formatter
+or linter already enforces.

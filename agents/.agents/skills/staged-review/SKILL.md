@@ -9,7 +9,7 @@ Review the change one lens at a time. Each lens lives in its own file under `ste
 step file only when its step starts, so later lenses don't color earlier ones.
 
 Every agent harness has this skill. When delegating a whole review, name `staged-review` and give
-the review scope. Delegated steps can run in parallel; wait for all of them before step 14, which
+the review scope. Delegated steps can run in parallel; wait for all of them before step 15, which
 reads the main findings file and every step's findings file. Don't paste the skill's text.
 
 - **If your harness can fork the current session** (for example `subagent fork` in Pi, or native
@@ -18,7 +18,7 @@ reads the main findings file and every step's findings file. Don't paste the ski
   prompt cache without seeing each other's prompts. Skip any step whose scope in "The steps"
   clearly doesn't apply, and record it as skipped in the main findings file. Give each fork its
   step number and its own findings file, and tell it to skip prep, run only that step, write only
-  to its own findings file, and stop without forking or moving on. Run step 14 in the prep session
+  to its own findings file, and stop without forking or moving on. Run step 15 in the prep session
   (resuming it if prep ran in a worker) once all forks finish.
 - **Otherwise:** for a single step, name `staged-review` and give the review scope, the step
   number, and a findings file of its own; that subagent does the prep, runs that step into the file
@@ -52,7 +52,7 @@ has to keep. Removing required behavior is not a simplification.
 ## The findings file
 
 Before the first step, create a temp file outside the repo checkout, unless you were given one.
-Every step appends to it (or to its own file when delegated in parallel), and step 14 builds the
+Every step appends to it (or to its own file when delegated in parallel), and step 15 builds the
 review from all of them.
 
 Each finding has:
@@ -81,10 +81,11 @@ it is.
 10. `steps/10-performance.md` — always
 11. `steps/11-tests.md` — tests or behavior changes
 12. `steps/12-security.md` — auth, input, secrets, user data, CI, IaC or Dockerfiles
-13. `steps/13-conventions.md` — repos with written guidance
-14. `steps/14-integrate.md` — always, after step 13
+13. `steps/13-docs.md` — always
+14. `steps/14-conventions.md` — repos with written guidance
+15. `steps/15-integrate.md` — always, after step 14
 
-For steps 1 to 13:
+For steps 1 to 14:
 
 1. Read the step file.
 2. Check its "Applies when" line. If the change gives it nothing to review, append
@@ -98,4 +99,4 @@ For steps 1 to 13:
 
 ## Output
 
-After step 13, open step 14 and follow it. Present nothing before then.
+After step 14, open step 15 and follow it. Present nothing before then.
