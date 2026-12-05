@@ -32,6 +32,8 @@ export default function (pi: ExtensionAPI) {
 			...(bash.promptGuidelines ?? []),
 			'A bash call with background: true returns a job id at once. When the command ends, the same result a foreground call would return arrives as a message wrapped in <bash_result job="...">. Use it for commands expected to take more than a minute or two. Do not poll or sleep for the result; end your turn if nothing else is left to do. bash_cancel stops a job.',
 		],
+		// A background start resolves to its job id rather than the command's result.
+		outputSchema: Type.Union([bash.outputSchema!, Type.Object({ job: Type.String() })]),
 		parameters: Type.Object({
 			...bash.parameters.properties,
 			background: Type.Optional(
@@ -61,7 +63,7 @@ export default function (pi: ExtensionAPI) {
 				)
 				.then(({ status, text }) => {
 					jobs.delete(id);
-					const content = `<bash_result job="${id}" status="${status}">\n${text.trim() || "(no output)"}\n</bash_result>`;
+					const content = `<bash_result job="${id}" status="${status}">\n${text || "(no output)"}\n</bash_result>`;
 					if (!job.cancelled) {
 						pi.sendMessage({ customType: "bash-bg", content, display: true }, { deliverAs: "steer", triggerTurn: true });
 					}
@@ -69,7 +71,11 @@ export default function (pi: ExtensionAPI) {
 				});
 			jobs.set(id, job);
 
-			return { content: [{ type: "text", text: `Started background job ${id}.` }], details: undefined };
+			return {
+				content: [{ type: "text", text: `Started background job ${id}.` }],
+				structuredContent: { job: id },
+				details: undefined,
+			};
 		},
 	});
 
