@@ -37,7 +37,7 @@ No run needs to be created or carried between bash calls. Workers are automatica
 * Always pass the intended worker names to `wait-any` or `wait-all`; the caller owns the wait set.
 * Prefer `subagent resume WORKER` for follow-ups. Do not look up session IDs manually or use `pi -c`.
 * Launch independent workers before waiting for them.
-* Do not block while the parent still has useful independent work.
+* Do not block while the parent still has useful independent work. In interactive Pi, run long waits with `bash` `background: true`; the wait's output arrives later as a message.
 * Tell resumed workers to reread files that may have changed.
 * Prefer a few substantial workers over many tiny ones. Usually 2–4 is enough, except when fanning out forked single-pass tasks (such as multi-lens reviews).
 
