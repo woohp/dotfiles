@@ -31,7 +31,7 @@ Do not rewrite, squash, amend, or discard existing commits unless explicitly req
 
 ## Outer loop: independent reviewer cycles
 
-For each reviewer cycle, launch a fresh worker with `subagent launch-next reviewer`. The CLI atomically chooses the first unused numbered name, `reviewer-1`, then `reviewer-2`, and so on, even when another branch or pre-compaction history already created reviewers. Retain the exact `WORKER` value returned by the command and use it for every wait, output, and resume in that cycle. Each reviewer must begin in a fresh Pi session without context from earlier reviewers.
+For each reviewer cycle, launch a fresh worker with `subagent launch-next reviewer`. The CLI atomically chooses the first unused numbered name, `reviewer-1`, then `reviewer-2`, and so on, even when another branch or pre-compaction history already created reviewers. Retain the exact `WORKER` value returned by the command and use it for every wait and resume in that cycle. Each reviewer must begin in a fresh Pi session without context from earlier reviewers.
 
 By default, construct the initial reviewer user prompt by concatenating the full contents of `~/.pi/agent/agents/peer-reviewer.md` with a clearly separated target-specific section. When using the default, do not merely refer to the file, claim that it is in the system prompt, or summarize it. Use this pattern:
 
@@ -50,7 +50,7 @@ Keep reviewer instructions in the user prompt, not the system prompt. With the d
 
 A fully custom reviewer prompt is allowed when there is a concrete reason the default is unsuitable or a materially different review approach is needed. This should be an intentional exception, not a convenience shortcut. Preserve applicable rigor and safety requirements, especially independent repository inspection, evidence-based findings, stable verdicts and finding IDs, peer-level discussion, and read-only behavior, and briefly explain the reason for using a custom prompt in the next user update or final report.
 
-After launching the reviewer, wait for its exact returned worker name with `subagent wait-any WORKER`, then read its response with `subagent output WORKER`.
+After launching the reviewer, wait for its exact returned worker name with `subagent wait-any WORKER`, which prints its response.
 
 If a completely new reviewer returns `VERDICT: CLEAN` in its first response, stop the entire workflow immediately. This is the independent-clean stopping condition.
 
@@ -61,10 +61,10 @@ A fix round consists of a review response, any discussion needed to settle the d
 When a reviewer requests changes, work through this cycle with the same worker:
 
 1. Triage every finding using author-side dispositions: `FIXED, please verify`, `DISPUTED`, `NARROWED`, `DEFERRED`, `NEEDS_CLARIFICATION`, or `BLOCKED`. Do not call a finding `RESOLVED`; the reviewer determines that after verification. Do not accept findings blindly.
-2. Use `subagent resume WORKER`, `subagent wait-any WORKER`, and `subagent output WORKER` for pushback, questions, or other discussion needed to settle the findings and implementation plan. Continue only while the exchange adds useful evidence or clarity.
+2. Use `subagent resume WORKER` and `subagent wait-any WORKER` for pushback, questions, or other discussion needed to settle the findings and implementation plan. Continue only while the exchange adds useful evidence or clarity.
 3. Once the dispositions and course of action are settled, implement the accepted fixes as the sole writer. Create one or more logical commits rather than forcing one commit per finding or amending an existing commit, and run focused validation. A logical commit may address one finding, several related findings, or one coherent part of a finding. Never create an empty commit or include unrelated pre-existing changes.
 4. Immediately after the implementation phase, give the user the brief post-change update described below before sending the fixes back to the reviewer.
-5. Launch another turn with `subagent resume WORKER`, supplying the finding dispositions, logical fix commits, validation results, and technical evidence for disputes, narrowing, or deferral. Ask it to inspect the listed commits and relevant affected code, verify each prior finding disposition, and check for regressions directly introduced by the fixes. Do not ask it to restart a broad review of the complete stable target. It may report an additional concrete issue encountered naturally during verification, but should not deliberately expand scope. Wait with `subagent wait-any WORKER`, then read the response with `subagent output WORKER`.
+5. Launch another turn with `subagent resume WORKER`, supplying the finding dispositions, logical fix commits, validation results, and technical evidence for disputes, narrowing, or deferral. Ask it to inspect the listed commits and relevant affected code, verify each prior finding disposition, and check for regressions directly introduced by the fixes. Do not ask it to restart a broad review of the complete stable target. It may report an additional concrete issue encountered naturally during verification, but should not deliberately expand scope. Wait with `subagent wait-any WORKER` to read the response.
 6. If the new response requests more changes, begin another fix round. Stop when another exchange has little meaningful expected value.
 
 A follow-up message should contain:

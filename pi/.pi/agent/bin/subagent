@@ -28,8 +28,8 @@ Commands:
   fork-next    Atomically fork into the first available PREFIX-N worker.
   resume       Launch a worker's next turn in the background.
   steer        Queue a steering message for a running worker turn.
-  wait-any     Wait for and claim one selected worker completion.
-  wait-all     Wait for and claim all selected worker completions.
+  wait-any     Wait for, claim, and print one selected worker completion.
+  wait-all     Wait for, claim, and print all selected worker completions.
   output       Print a worker's latest turn output.
   exit-code    Print a worker's latest turn exit code or "cancelled".
   status       Show each worker's latest turn state.
@@ -37,7 +37,8 @@ Commands:
   cancel       Stop a running worker turn and record it as cancelled.
 
 launch, fork, and resume return immediately. wait-any and wait-all are the blocking
-commands. Worker names are mandatory for waits so callers explicitly own the
+commands; each claimed completion prints as "=== WORKER (exit CODE) ===" followed
+by its output. Worker names are mandatory for waits so callers explicitly own the
 set of completions they consume.
 
 Data is scoped by PI_SESSION_ID and stored under:
@@ -529,7 +530,9 @@ wait_any() {
 
             if [ -f "$turn_dir/exit" ]; then
                 if mv "$turn_dir/exit" "$turn_dir/done" 2>/dev/null; then
-                    printf '%s\n' "$worker"
+                    printf '=== %s (exit %s) ===\n' "$worker" "$(cat "$turn_dir/done")"
+                    # A cancelled lost turn has no output.
+                    cat "$turn_dir/output" 2>/dev/null
                     return 0
                 fi
             fi
@@ -545,17 +548,9 @@ wait_any() {
 wait_all() {
     [ "$#" -ge 1 ] || die "usage: $program wait-all WORKER..."
 
-    local worker
-    local rc
-    while :; do
-        worker="$(wait_any "$@")"
-        rc=$?
-        case "$rc" in
-        0) printf '%s\n' "$worker" ;;
-        1) return 0 ;;
-        *) return "$rc" ;;
-        esac
-    done
+    # wait_any returns 1 once every selected completion is consumed; other
+    # failures exit through die.
+    while wait_any "$@"; do :; done
 }
 
 worker_output() {

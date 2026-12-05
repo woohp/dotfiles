@@ -14,18 +14,16 @@ subagent launch reviewer <<'EOF'
 Review the parser for correctness problems. Do not modify files. Report concrete findings with file references.
 EOF
 
-worker="$(subagent wait-any reviewer)"
-subagent output "$worker"
+subagent wait-any reviewer
 
 subagent resume reviewer <<'EOF'
 Reread the relevant files and reconsider your findings given this new information: ...
 EOF
 
-worker="$(subagent wait-any reviewer)"
-subagent output "$worker"
+subagent wait-any reviewer
 ```
 
-`launch`, `fork`, and `resume` return immediately. Only `wait-any` and `wait-all` block.
+`launch`, `fork`, and `resume` return immediately. Only `wait-any` and `wait-all` block, and they print each completion's output, so no separate `output` call is needed.
 
 No run needs to be created or carried between bash calls. Workers are automatically scoped to the parent agent's `PI_SESSION_ID`.
 
@@ -137,29 +135,18 @@ EOF
 Wait commands require the workers they may consume:
 
 ```bash
-worker="$(subagent wait-any tests design)"
-echo "Completed: $worker (exit $(subagent exit-code "$worker"))"
-subagent output "$worker"
+subagent wait-any tests design
 ```
 
-`wait-any` waits for one selected worker's current turn, atomically moves its `exit` marker to `done`, and prints only that worker's name. It exits with status 1 when every selected completion has already been consumed.
+`wait-any` waits for one selected worker's current turn, atomically moves its `exit` marker to `done`, and prints a `=== WORKER (exit CODE) ===` header followed by that turn's output. It exits with status 1 when every selected completion has already been consumed. To react to one result before the next, call `wait-any` again with the remaining names.
 
-React to one result and wait again when appropriate:
-
-```bash
-while worker="$(subagent wait-any tests design)"; do
-  echo "Completed: $worker (exit $(subagent exit-code "$worker"))"
-  subagent output "$worker"
-done
-```
-
-If no reaction is needed between selected completions:
+To collect every selected completion in one call:
 
 ```bash
 subagent wait-all tests design
 ```
 
-`wait-all` consumes every selected current completion and prints worker names. It does not print worker output. Workers omitted from the command are never consumed.
+`wait-all` consumes and prints every selected current completion the same way. Workers omitted from the command are never consumed. Redirect to `/dev/null` when only the barrier matters (for example, workers that write results to files); `subagent output WORKER` rereads a turn's output later.
 
 Turns run detached from the caller. Killing a wait at any point is safe, so bound long waits with `timeout`, e.g. `timeout 600 subagent wait-any tests design` (exit status 124 means nothing finished in time). The workers continue; check `subagent status` and wait for the same names again. Do not launch replacements merely because a wait timed out.
 
@@ -193,8 +180,7 @@ subagent resume reviewer --model anthropic/claude-fable-5 --thinking high <<'EOF
 Now inspect the tests and determine whether they cover the problems you found.
 EOF
 
-worker="$(subagent wait-any reviewer)"
-subagent output "$worker"
+subagent wait-any reviewer
 ```
 
 `resume` restores the same Pi session in its original working directory, returns immediately, and prints the worker name. Pi reconstructs conversation history but not process-local memory, open connections, or handles.
