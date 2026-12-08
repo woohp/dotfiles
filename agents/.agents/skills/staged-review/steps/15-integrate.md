@@ -8,9 +8,10 @@ that step first. Spot-check findings from subagents against the code.
 
 ## Look at the approach fresh
 
-Go back to the PR's goal, its requirements and its stack. If you were starting this work today,
-would you take the same high-level approach: the same data model, the same split between services,
-the same flow?
+Go back to the PR's goal, its requirements and its stack. First ask whether this change should be
+made at all, or whether the codebase already solves it or a root-cause fix elsewhere removes the
+need. Then ask: if you were starting this work today, would you take the same high-level approach:
+the same data model, the same split between services, the same flow?
 
 If a fresh-perspective worker ran, use its sketch as a second opinion: where it materially
 diverges, decide whether the PR's extra complexity comes from a real constraint or stacked PR the
@@ -35,10 +36,10 @@ Then be strategic. The goal is a better result, not busy work for the author.
 
 That leaves three outcomes:
 
-- **Worth switching now.** A request. Lead with the alternative, why it's better, and what it
-  replaces. Also flag any finding that needs action whichever approach the author picks and
-  can't wait for the next review. Keep the rest in the findings file and give its path, because it
-  may not apply after the switch.
+- **Worth switching or dropping now.** A request. Lead with the alternative (or why not to land
+  the PR), why it's better, and what it replaces. Also flag any finding that needs action
+  whichever approach the author picks and can't wait for the next review. Keep the rest in the
+  findings file and give its path, because it may not apply after the switch.
 - **Worth doing, but later.** Something to consider. Describe the alternative as follow-up work
   and when it would be worth doing, then present the full list.
 - **Not worth raising.** Present the full list as usual.

@@ -34,10 +34,14 @@ skill's text.
   the diff when they give enough context (frame the underlying problem, constraints and non-goals;
   omit PR numbers, branch names and mechanisms from the diff). Give it the base commit SHA and a
   neutral temp output path outside the review findings directory, and record that path in the main
-  findings file. Tell it to sketch a high-level approach (data model, boundaries, flow and key
-  tradeoffs, about a page, no code) strictly against that base commit: read only `AGENTS.md` and
-  the modules directly around the problem area at that commit, and never inspect PRs, branches,
-  working-tree changes, `gh`, `jj`, or git history past that commit.
+  findings file. Tell it to question the premise first (whether the base codebase already solves
+  this, whether it papers over a root cause better fixed directly, or whether doing nothing or a
+  drastically simpler move beats building new machinery — raising "don't build it" only on
+  concrete grounds from the codebase or brief, not generic skepticism), then sketch a high-level
+  approach (data model, boundaries, flow and key tradeoffs, about a page, no code) strictly
+  against that base commit: read only `AGENTS.md` and the modules directly around the problem area
+  at that commit, and never inspect PRs, branches, working-tree changes, `gh`, `jj`, or git
+  history past that commit.
 
 Review the risks each lens names, including migration safety and security. Record any other bug
 you notice, but leave a general correctness pass to a separate review, for example `/code-review`
