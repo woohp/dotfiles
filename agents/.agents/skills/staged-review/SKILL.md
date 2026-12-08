@@ -9,18 +9,21 @@ Review the change one lens at a time. Each lens lives in its own file under `ste
 step file only when its step starts, so later lenses don't color earlier ones.
 
 Every agent harness has this skill. When delegating a whole review, name `staged-review` and give
-the review scope. Delegated steps and any fresh-perspective worker can run in parallel; wait for
-all of them before step 15, which reads the main findings file, every step's findings file and any
-fresh-perspective sketch. Don't paste the skill's text.
+the review scope. Before launching step subagents, scope the diff and decide which lenses apply
+using "The steps" below: skip any lens that clearly has nothing to review (including an "always"
+lens on a narrow PR such as docs-only) and record each skip and reason in the main findings file;
+when borderline, launch it and let the step decide after reading its file. Delegated steps and any
+fresh-perspective worker can run in parallel; wait for all of them before step 15, which reads the
+main findings file, every step's findings file and any fresh-perspective sketch. Don't paste the
+skill's text.
 
 - **If your harness can fork the current session** (for example `subagent fork` in Pi, or native
   fork in Claude Code): do "Before the first step" once and write the PR brief to the main findings
   file, then fork the applicable steps in one batch so they snapshot the same prep prefix and
-  prompt cache without seeing each other's prompts. Skip any step whose scope in "The steps"
-  clearly doesn't apply, and record it as skipped in the main findings file. Give each fork its
-  step number and its own findings file, and tell it to skip prep, run only that step, write only
-  to its own findings file, and stop without forking or moving on. Run step 15 in the prep session
-  (resuming it if prep ran in a worker) once all forks finish.
+  prompt cache without seeing each other's prompts. Give each fork its step number and its own
+  findings file, and tell it to skip prep, run only that step, write only to its own findings file,
+  and stop without forking or moving on. Run step 15 in the prep session (resuming it if prep ran in
+  a worker) once all forks finish.
 - **Otherwise:** for a single step, name `staged-review` and give the review scope, the step
   number, and a findings file of its own; that subagent does the prep, runs that step into the file
   it was given, and stops.
@@ -81,21 +84,21 @@ it is.
 
 ## The steps
 
-1. `steps/01-minimalism.md` — always
-2. `steps/02-existing-tools.md` — new parsing, querying, numeric, validation or helper logic
-3. `steps/03-database.md` — migrations, ORM models, schema files or SQL
-4. `steps/04-frontend.md` — UI components, pages, layouts, styles or client state
-5. `steps/05-data-ml.md` — data pipelines, feature work, modeling, training, eval or local inference
-6. `steps/06-infra-ci-deps.md` — dependencies, Dockerfiles, CI workflows, IaC, deploys or env config
-7. `steps/07-readability.md` — always
-8. `steps/08-idioms.md` — always
-9. `steps/09-abstractions.md` — classes, interfaces, boundaries, shared state or repeated facts
-10. `steps/10-performance.md` — always
-11. `steps/11-tests.md` — tests or behavior changes
-12. `steps/12-security.md` — auth, input, secrets, user data, CI, IaC or Dockerfiles
-13. `steps/13-docs.md` — always
-14. `steps/14-conventions.md` — repos with written guidance
-15. `steps/15-integrate.md` — always, after step 14
+1. `steps/01-minimalism.md`: always
+2. `steps/02-existing-tools.md`: new parsing, querying, numeric, validation or helper logic
+3. `steps/03-database.md`: migrations, ORM models, schema files or SQL
+4. `steps/04-frontend.md`: UI components, pages, layouts, styles or client state
+5. `steps/05-data-ml.md`: data pipelines, feature work, modeling, training, eval or local inference
+6. `steps/06-infra-ci-deps.md`: dependencies, Dockerfiles, CI workflows, IaC, deploys or env config
+7. `steps/07-readability.md`: always
+8. `steps/08-idioms.md`: always
+9. `steps/09-abstractions.md`: classes, interfaces, boundaries, shared state or repeated facts
+10. `steps/10-performance.md`: always
+11. `steps/11-tests.md`: tests or behavior changes
+12. `steps/12-security.md`: auth, input, secrets, user data, CI, IaC or Dockerfiles
+13. `steps/13-docs.md`: always
+14. `steps/14-conventions.md`: repos with written guidance
+15. `steps/15-integrate.md`: always, after step 14
 
 For steps 1 to 14:
 
