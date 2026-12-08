@@ -1,6 +1,6 @@
 # Step 8: Language and library idioms
 
-**Applies when:** always, once for each language and major library in the diff.
+**Applies when:** the change touches code, once for each language and major library in the diff.
 
 Flag departures from the conventions of the language, its libraries and its tools when they make
 the code harder to understand or maintain. Check the project's configuration before calling

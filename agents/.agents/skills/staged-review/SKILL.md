@@ -9,13 +9,14 @@ Review the change one lens at a time. Each lens lives in its own file under `ste
 step file only when its step starts, so later lenses don't color earlier ones.
 
 Every agent harness has this skill. When delegating a whole review, name `staged-review` and give
-the review scope. Before launching step subagents, scope the diff and decide which lenses apply
-using "The steps" below: skip any lens that clearly has nothing to review (including an "always"
-lens on a narrow PR such as docs-only) and record each skip and reason in the main findings file;
-when borderline, launch it and let the step decide after reading its file. Delegated steps and any
-fresh-perspective worker can run in parallel; wait for all of them before step 15, which reads the
-main findings file, every step's findings file and any fresh-perspective sketch. Don't paste the
-skill's text.
+the review scope. Don't paste the skill's text.
+
+Before launching step subagents, scope the diff and decide which lenses apply using "The steps"
+below. Skip any lens that clearly has nothing to review and append `## Step N: <name>` and
+`skipped: <reason>` to the main findings file, as in "For steps 1 to 14". When borderline, launch
+it and let the step decide after reading its file. Delegated steps and any fresh-perspective worker
+can run in parallel; wait for all of them before step 15, which reads the main findings file, every
+step's findings file and any fresh-perspective sketch.
 
 - **If your harness can fork the current session** (for example `subagent fork` in Pi, or native
   fork in Claude Code): do "Before the first step" once and write the PR brief to the main findings
@@ -24,24 +25,28 @@ skill's text.
   findings file, and tell it to skip prep, run only that step, write only to its own findings file,
   and stop without forking or moving on. Run step 15 in the prep session (resuming it if prep ran in
   a worker) once all forks finish.
-- **Otherwise:** for a single step, name `staged-review` and give the review scope, the step
-  number, and a findings file of its own; that subagent does the prep, runs that step into the file
-  it was given, and stops.
+- **Otherwise:** the launching agent creates the main findings file, records skips and any
+  fresh-perspective path there, and runs step 15 after doing its own prep. For each applicable step,
+  name `staged-review` and give the review scope, the step number, and a findings file of its own;
+  that subagent does the prep, runs that step into the file it was given, and stops.
 - **Fresh perspective (optional, needs subagents):** when the PR makes nontrivial design choices,
   such as a new data model, subsystem, flow or major refactor, launch one fresh, unforked subagent
   in parallel with the lens steps to avoid anchoring on the PR's code. Don't name `staged-review`
-  to it. Write its solution-free problem brief from the PR description and ticket before reading
-  the diff when they give enough context (frame the underlying problem, constraints and non-goals;
-  omit PR numbers, branch names and mechanisms from the diff). Give it the base commit SHA and a
-  neutral temp output path outside the review findings directory, and record that path in the main
-  findings file. Tell it to question the premise first (whether the base codebase already solves
-  this, whether it papers over a root cause better fixed directly, or whether doing nothing or a
-  drastically simpler move beats building new machinery — raising "don't build it" only on
-  concrete grounds from the codebase or brief, not generic skepticism), then sketch a high-level
-  approach (data model, boundaries, flow and key tradeoffs, about a page, no code) strictly
-  against that base commit: read only `AGENTS.md` and the modules directly around the problem area
-  at that commit, and never inspect PRs, branches, working-tree changes, `gh`, `jj`, or git
-  history past that commit.
+  to it.
+  - **Brief:** write a solution-free problem brief from the PR description and ticket before reading
+    the diff when they give enough context. Frame the underlying problem, constraints (including what
+    later work needs, without naming PRs) and non-goals; omit PR numbers, branch names and mechanisms
+    from the diff. Give it the base commit SHA and a neutral temp output path outside the review
+    findings directory, and record that path in the main findings file.
+  - **Task:** question the premise first (whether the base codebase already solves this, whether it
+    papers over a root cause better fixed directly, or whether a drastically simpler move beats
+    building new machinery). Raise "don't build it" only on concrete grounds from the codebase or
+    brief, not generic skepticism. Sketch the best high-level approach regardless (data model,
+    boundaries, flow and key tradeoffs, about a page, no code).
+  - **Isolation:** work strictly against that base commit. Read `AGENTS.md` and the modules directly
+    around the problem area at that commit, and search that commit (for example with `git grep` at
+    the base SHA) for existing solutions. Never inspect PRs, branches, working-tree changes, `gh`,
+    `jj`, or git history past that commit.
 
 Review the risks each lens names, including migration safety and security. Record any other bug
 you notice, but leave a general correctness pass to a separate review, for example `/code-review`
@@ -94,12 +99,12 @@ it is.
 4. `steps/04-frontend.md`: UI components, pages, layouts, styles or client state
 5. `steps/05-data-ml.md`: data pipelines, feature work, modeling, training, eval or local inference
 6. `steps/06-infra-ci-deps.md`: dependencies, Dockerfiles, CI workflows, IaC, deploys or env config
-7. `steps/07-readability.md`: always
-8. `steps/08-idioms.md`: always
+7. `steps/07-readability.md`: any code change
+8. `steps/08-idioms.md`: any code change
 9. `steps/09-abstractions.md`: classes, interfaces, boundaries, shared state or repeated facts
-10. `steps/10-performance.md`: always
+10. `steps/10-performance.md`: any code, query or UI change
 11. `steps/11-tests.md`: tests or behavior changes
-12. `steps/12-security.md`: auth, input, secrets, user data, CI, IaC or Dockerfiles
+12. `steps/12-security.md`: auth, logging, errors, input, secrets, files, user data, CI, IaC or Dockerfiles
 13. `steps/13-docs.md`: always
 14. `steps/14-conventions.md`: repos with written guidance
 15. `steps/15-integrate.md`: always, after step 14

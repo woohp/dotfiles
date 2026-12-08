@@ -1,8 +1,8 @@
 # Step 10: Performance
 
-**Applies when:** always. The database checks apply when the change alters query count, query
-shape, indexes or transaction scope; the frontend checks apply when the change touches UI
-components, pages, layouts, styles or client state.
+**Applies when:** the change touches code, queries or UI. The database checks apply when the change
+alters query count, query shape, indexes or transaction scope; the frontend checks apply when the
+change touches UI components, pages, layouts, styles or client state.
 
 ## Code
 

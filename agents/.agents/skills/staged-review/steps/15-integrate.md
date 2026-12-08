@@ -8,18 +8,20 @@ that step first. Spot-check findings from subagents against the code.
 
 ## Look at the approach fresh
 
-Go back to the PR's goal, its requirements and its stack. First ask whether this change should be
+Go back to the PR's goal, its requirements and its stack. First check whether this change should be
 made at all, or whether the codebase already solves it or a root-cause fix elsewhere removes the
 need. Then ask: if you were starting this work today, would you take the same high-level approach:
 the same data model, the same split between services, the same flow?
 
 If a fresh-perspective worker ran, use its sketch as a second opinion: where it materially
 diverges, decide whether the PR's extra complexity comes from a real constraint or stacked PR the
-worker didn't know about, or from an avoidable design choice. If it didn't finish, rely on your
-own check.
+worker didn't know about, or from an avoidable design choice. Check any "don't build it" verdict
+against the stack and ticket before raising it. If the worker didn't finish, rely on your own check.
 
-Raise an alternative only if the current design misses a requirement or will cost materially
-more over time. Different names, or a different library that works just as well, don't count.
+Raise an alternative, including not landing the PR, only if the current design misses a requirement
+or will cost materially more over time. To recommend not landing the PR, name the existing code or
+root-cause fix that makes it unnecessary. Different names, or a different library that works just as
+well, don't count.
 
 Then be strategic. The goal is a better result, not busy work for the author.
 
@@ -36,10 +38,10 @@ Then be strategic. The goal is a better result, not busy work for the author.
 
 That leaves three outcomes:
 
-- **Worth switching or dropping now.** A request. Lead with the alternative (or why not to land
-  the PR), why it's better, and what it replaces. Also flag any finding that needs action
+- **Worth switching or dropping now.** A request. Lead with the alternative and what it replaces, or
+  with why not to land the PR, and explain why it's better. Also flag any finding that needs action
   whichever approach the author picks and can't wait for the next review. Keep the rest in the
-  findings file and give its path, because it may not apply after the switch.
+  findings file and give its path, because it may not apply after the change.
 - **Worth doing, but later.** Something to consider. Describe the alternative as follow-up work
   and when it would be worth doing, then present the full list.
 - **Not worth raising.** Present the full list as usual.

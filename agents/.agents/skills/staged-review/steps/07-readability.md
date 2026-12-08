@@ -1,6 +1,6 @@
 # Step 7: Readability
 
-**Applies when:** always.
+**Applies when:** the change touches code.
 
 Look for code a teammate would have to read twice.
 
