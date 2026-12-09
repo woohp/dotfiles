@@ -7,7 +7,7 @@
     "enabled": false
   },
   "autoSessionTitle": {
-    "model": "openai-codex/gpt-5.6-luna"
+    "model": "openai-codex/gpt-6-luna"
   },
   "packages": [
     "git:github.com/otahontas/pi-coding-agent-catppuccin",
