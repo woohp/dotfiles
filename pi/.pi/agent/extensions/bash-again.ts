@@ -1,5 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { createBashToolDefinition, isBashToolResult } from "@earendil-works/pi-coding-agent";
+import { isBashToolResult } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 
@@ -36,7 +36,8 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_tree", async (_event, ctx) => reconstructState(ctx));
 
   pi.on("tool_result", async (event, ctx) => {
-    if (!isBashToolResult(event) || typeof event.input.command !== "string") return;
+    // bash_again's own nested bash call is recorded by bash_again.
+    if (!isBashToolResult(event) || event.parentToolCallId || typeof event.input.command !== "string") return;
 
     const record = save(event.input.command, ctx.cwd, "bash");
     return { content: [...event.content, { type: "text", text: `[bash ref: ${record.id}]` }] };
@@ -61,22 +62,19 @@ export default function (pi: ExtensionAPI) {
         description: "Command ref such as b3, or a negative integer: -1 is previous command, -2 is the command before that.",
       }),
       timeout: Type.Optional(Type.Number({ description: "Timeout in seconds (optional, no default timeout)." })),
+      background: Type.Optional(Type.Boolean({ description: "Run detached, like bash's background flag." })),
     }),
-    async execute(toolCallId, params, signal, onUpdate, ctx) {
+    async execute(_toolCallId, params, signal, onUpdate, ctx) {
       const record = resolveRef(params.ref, records);
       const rerun = save(record.command, record.cwd, "bash_again");
       const header = `[bash_again ref: ${rerun.id}; reran: ${record.id}]\n$ ${record.command}`;
-      const bash = createBashToolDefinition(record.cwd);
-      // The bash tool runs in ctx.cwd when set; override it without triggering ctx's getters.
-      const rerunCtx: typeof ctx = Object.create(ctx, { cwd: { value: record.cwd } });
-
-      try {
-        const result = await bash.execute(toolCallId, { command: record.command, timeout: params.timeout }, signal, onUpdate, rerunCtx);
-        const details: BashAgainDetails = { ref: rerun.id, reran: record.id, command: record.command, cwd: record.cwd };
-        return { content: [{ type: "text", text: header }, ...result.content], details, isError: result.isError };
-      } catch (error) {
-        throw new Error(`${header}\n\n${error instanceof Error ? error.message : String(error)}`);
-      }
+      // Going through the registered bash tool picks up its wrappers (background jobs, shell
+      // settings). A nested call runs in ctx.cwd, so cd first when the record ran elsewhere.
+      const command = record.cwd === ctx.cwd ? record.command : `cd ${shellQuote(record.cwd)} || exit 1\n${record.command}`;
+      const args = { command, timeout: params.timeout, ...(params.background && { background: true }) };
+      const { result, isError } = await ctx.executeTool("bash", args, { signal, onUpdate });
+      const details: BashAgainDetails = { ref: rerun.id, reran: record.id, command: record.command, cwd: record.cwd };
+      return { content: [{ type: "text", text: header }, ...result.content], details, isError };
     },
     renderCall(args, theme) {
       const ref = typeof args.ref === "string" || typeof args.ref === "number" ? String(args.ref) : "?";
@@ -146,7 +144,7 @@ function restoreFromTranscript(ctx: ExtensionContext): BashRecord[] {
       const id = text.match(/\[bash ref: (b\d+)\]/)?.[1];
       if (command && id) records.push({ id, command, cwd: ctx.cwd, source: "bash", timestamp });
     } else if (message.role === "toolResult" && message.toolName === "bash_again") {
-      // Thrown reruns (abort, timeout) are stored without details.
+      // Older thrown reruns (abort, timeout) were stored without details.
       const details = message.details as Partial<BashAgainDetails> | undefined;
       if (details?.ref && details.command && details.cwd) {
         records.push({ id: details.ref, command: details.command, cwd: details.cwd, source: "bash_again", timestamp });
@@ -159,6 +157,10 @@ function restoreFromTranscript(ctx: ExtensionContext): BashRecord[] {
 
 function maxRecordId(records: BashRecord[]): number {
   return records.reduce((max, record) => Math.max(max, Number(record.id.slice(1)) || 0), 0);
+}
+
+function shellQuote(text: string): string {
+  return `'${text.replaceAll("'", "'\\''")}'`;
 }
 
 function truncateLine(text: string, max: number): string {
