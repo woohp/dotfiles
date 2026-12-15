@@ -1,13 +1,15 @@
 import { randomBytes } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createBashToolDefinition } from "@earendil-works/pi-coding-agent";
+import { Box, MouseRegion, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 
 // Adds `background: true` to the built-in bash tool. A background command runs through the
 // built-in tool unchanged (same output limits, full output saved to a temp file, PI_*
 // environment), and its result is steered into the conversation when it ends, which also
 // wakes an idle agent. The footer shows how many jobs are running, and /bg lists them and
-// cancels one. Jobs live in memory only: quitting or reloading Pi cancels them without
+// cancels one. A delivered result is drawn like a finished bash call, collapsed to its tail
+// until expanded with the usual shortcut or, in fullscreen mode, a click. Jobs live in memory only: quitting or reloading Pi cancels them without
 // delivering anything.
 
 type Job = {
@@ -19,6 +21,17 @@ type Job = {
 	// is not steered into the conversation.
 	silent: boolean;
 	done: Promise<string>;
+};
+
+type BashResult = Parameters<NonNullable<ReturnType<typeof createBashToolDefinition>["renderResult"]>>[0];
+
+// Carried by a delivered result message so it can be drawn like a bash tool row.
+type ResultDetails = {
+	job: string;
+	status: string;
+	command: string;
+	durationMs: number;
+	result: BashResult;
 };
 
 export default function (pi: ExtensionAPI) {
@@ -62,22 +75,33 @@ export default function (pi: ExtensionAPI) {
 			job.done = bash
 				.execute(toolCallId, params, controller.signal, undefined, ctx)
 				.then(
-					(result) => ({
-						status: result.isError ? "failed" : "completed",
-						text: result.content.map((part) => (part.type === "text" ? part.text : "")).join(""),
-					}),
+					(result) => ({ status: result.isError ? "failed" : "completed", result }),
 					(error) => ({
 						status: job.cancelled ? "cancelled" : "failed",
-						text: error instanceof Error ? error.message : String(error),
+						result: {
+							content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }],
+							details: undefined,
+						},
 					}),
 				)
-				.then(({ status, text }) => {
+				.then(({ status, result }) => {
 					jobs.delete(id);
+					const text = result.content.map((part) => (part.type === "text" ? part.text : "")).join("");
 					const content = `<bash_result job="${id}" status="${status}">\n${text || "(no output)"}\n</bash_result>`;
 					// After shutdown ctx is stale and would throw, so a silent job leaves it alone.
 					if (!job.silent) {
 						updateStatus(ctx);
-						pi.sendMessage({ customType: "bash-bg", content, display: true }, { deliverAs: "steer", triggerTurn: true });
+						const details: ResultDetails = {
+							job: id,
+							status,
+							command: params.command,
+							durationMs: Date.now() - job.startedAt,
+							result: { content: result.content, details: result.details },
+						};
+						pi.sendMessage(
+							{ customType: "bash-bg", content, display: true, details },
+							{ deliverAs: "steer", triggerTurn: true },
+						);
 					}
 					return content;
 				});
@@ -90,6 +114,48 @@ export default function (pi: ExtensionAPI) {
 				details: undefined,
 			};
 		},
+	});
+
+	pi.registerMessageRenderer<ResultDetails>("bash-bg", (message, options, theme) => {
+		// Results delivered before details were attached fall back to the default rendering.
+		if (!message.details) return undefined;
+		const { job, status, command, durationMs, result } = message.details;
+		const isError = status !== "completed";
+		let expanded = options.expanded;
+		const box = new Box(options.outputPad, 1, (text) => theme.bg(isError ? "toolErrorBg" : "toolSuccessBg", text));
+		const draw = () => {
+			box.clear();
+			box.addChild(
+				new Text(theme.fg("toolTitle", theme.bold(`$ ${command}`)) + theme.fg("muted", ` (background ${job}, ${status})`), 0, 0),
+			);
+			box.addChild(
+				bash.renderResult!(result, { expanded, isPartial: false }, theme, {
+					args: { command },
+					toolCallId: job,
+					invalidate: () => {},
+					lastComponent: undefined,
+					state: { startedAt: undefined, endedAt: undefined, interval: undefined },
+					cwd: process.cwd(),
+					executionStarted: true,
+					argsComplete: true,
+					isPartial: false,
+					expanded,
+					showImages: false,
+					isError,
+					durationMs,
+					outputPad: options.outputPad,
+					keyText: options.keyText,
+					keyHint: options.keyHint,
+				}),
+			);
+		};
+		draw();
+		return new MouseRegion(box, (event) => {
+			if (event.type !== "click" || event.button !== "left") return undefined;
+			expanded = !expanded;
+			draw();
+			return { handled: true };
+		});
 	});
 
 	pi.registerTool({
